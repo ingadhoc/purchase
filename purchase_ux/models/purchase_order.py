@@ -4,6 +4,7 @@
 ##############################################################################
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import float_compare, float_is_zero
 
 
 class PurchaseOrder(models.Model):
@@ -137,6 +138,32 @@ class PurchaseOrder(models.Model):
         if self.internal_notes:
             result["internal_notes"] = self.internal_notes
         return result
+
+    def action_create_invoice(self, attachment_ids=False):
+        """Drop the zero-quantity lines of order lines that are already fully billed.
+
+        Odoo 19 adds every order line to the new bill, so lines billed on a
+        previous bill come back with quantity 0. Lines with something still
+        pending (e.g. not received yet) are kept: the bill needs them to stay
+        linked to the order.
+        """
+        invoices_before = self.invoice_ids
+        action = super().action_create_invoice(attachment_ids=attachment_ids)
+        precision = self.env["decimal.precision"].precision_get("Product Unit")
+        new_invoices = self.invoice_ids - invoices_before
+        new_invoices.invoice_line_ids.filtered(
+            lambda aml: aml.display_type == "product"
+            and not aml.is_downpayment
+            and aml.purchase_line_id
+            and float_is_zero(aml.quantity, precision_digits=precision)
+            and float_compare(
+                aml.purchase_line_id.qty_invoiced,
+                aml.purchase_line_id.product_qty,
+                precision_digits=precision,
+            )
+            >= 0
+        ).unlink()
+        return action
 
     def _order_line_view_limit(self):
         """Configurable page size for the order_line list; 0 keeps the core default (ticket 121312)."""
