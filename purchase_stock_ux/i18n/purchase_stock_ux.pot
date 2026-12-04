@@ -150,6 +150,13 @@ msgstr ""
 
 #. module: purchase_stock_ux
 #. odoo-python
+#: code:addons/purchase_stock_ux/models/purchase_order_line.py:0
+msgid ""
+"Only Purchase Administrators can cancel remaining quantities to receive."
+msgstr ""
+
+#. module: purchase_stock_ux
+#. odoo-python
 #: code:addons/purchase_stock_ux/models/purchase_order.py:0
 msgid "Only users with \"%s / %s\" can Set Received manually"
 msgstr ""
