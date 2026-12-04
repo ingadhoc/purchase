@@ -1,0 +1,76 @@
+##############################################################################
+# For copyright and license notices, see __manifest__.py file in module root
+# directory
+##############################################################################
+from odoo import Command
+from odoo.addons.account.tests.common import AccountTestInvoicingCommon
+from odoo.tests import tagged
+
+
+@tagged("post_install", "-at_install")
+class TestCreateBill(AccountTestInvoicingCommon):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.vendor = cls.env["res.partner"].create({"name": "Test Vendor"})
+        # Services keep qty_received manual even when purchase_stock is installed
+        cls.product_a, cls.product_b, cls.product_c = cls.env["product.product"].create(
+            [
+                {"name": name, "type": "service", "purchase_method": "purchase"}
+                for name in ("Product A", "Product B", "Product C")
+            ]
+        )
+        cls.product_received = cls.env["product.product"].create(
+            {"name": "Received Product", "type": "service", "purchase_method": "receive"}
+        )
+
+    def _create_po(self, lines):
+        po = self.env["purchase.order"].create(
+            {
+                "partner_id": self.vendor.id,
+                "order_line": [
+                    Command.create({"product_id": product.id, "product_qty": qty, "price_unit": 100})
+                    for product, qty in lines
+                ],
+            }
+        )
+        po.button_confirm()
+        return po
+
+    def _create_bill(self, po):
+        return self.env["account.move"].browse(po.action_create_invoice()["res_id"])
+
+    def _product_lines(self, bill):
+        return bill.invoice_line_ids.filtered(lambda aml: aml.display_type == "product")
+
+    def test_second_bill_skips_fully_billed_lines(self):
+        """Lines billed on a previous bill must not come back with quantity 0."""
+        po = self._create_po([(self.product_a, 2), (self.product_b, 6), (self.product_c, 4)])
+        first_bill = self._create_bill(po)
+        self._product_lines(first_bill).filtered(lambda aml: aml.product_id != self.product_a).unlink()
+
+        second_bill = self._create_bill(po)
+        lines = self._product_lines(second_bill)
+        self.assertEqual(lines.product_id, self.product_b | self.product_c)
+        self.assertEqual(sorted(lines.mapped("quantity")), [4.0, 6.0])
+
+    def test_second_bill_keeps_partially_billed_line(self):
+        """A line billed only in part still has something pending: it stays, even at quantity 0."""
+        po = self._create_po([(self.product_received, 10)])
+        po.order_line.qty_received = 5
+        first_bill = self._create_bill(po)
+        self.assertEqual(self._product_lines(first_bill).quantity, 5.0)
+
+        second_bill = self._create_bill(po)
+        line = self._product_lines(second_bill)
+        self.assertEqual(line.purchase_line_id, po.order_line)
+        self.assertEqual(line.quantity, 0.0)
+
+    def test_bill_keeps_not_received_line(self):
+        """Billing before receiving keeps the zero-quantity line linked to the order."""
+        po = self._create_po([(self.product_received, 10)])
+
+        bill = self._create_bill(po)
+        line = self._product_lines(bill)
+        self.assertEqual(line.purchase_line_id, po.order_line)
+        self.assertEqual(line.quantity, 0.0)

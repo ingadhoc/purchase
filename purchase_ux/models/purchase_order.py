@@ -4,6 +4,7 @@
 ##############################################################################
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import float_compare, float_is_zero
 
 
 class PurchaseOrder(models.Model):
@@ -137,3 +138,85 @@ class PurchaseOrder(models.Model):
         if self.internal_notes:
             result["internal_notes"] = self.internal_notes
         return result
+<<<<<<< c13bf0b59909af249eab887cd155e5e061136a19
+||||||| 489bee843a8516547391e75a3a5ea66d5c128d9b
+
+    def _order_line_view_limit(self):
+        """Configurable page size for the order_line list; 0 keeps the core default (ticket 121312)."""
+        param = self.env["ir.config_parameter"].sudo().get_param("purchase_ux.order_line_view_limit")
+        try:
+            # clamp to 0..200 (200 = Odoo's native max; higher only renders more rows)
+            return min(max(int(param or 0), 0), 200)
+        except ValueError:
+            return 0
+
+    @api.model
+    def _get_view_cache_key(self, view_id=None, view_type="form", **options):
+        key = super()._get_view_cache_key(view_id=view_id, view_type=view_type, **options)
+        # only the form arch depends on this param, so vary just the form cache key on change
+        if view_type == "form":
+            key += (self._order_line_view_limit(),)
+        return key
+
+    @api.model
+    def _get_view(self, view_id=None, view_type="form", **options):
+        arch, view = super()._get_view(view_id=view_id, view_type=view_type, **options)
+        limit = self._order_line_view_limit()
+        if view_type == "form" and limit:
+            for node in arch.xpath("//field[@name='order_line']/list"):
+                node.set("limit", str(limit))
+        return arch, view
+=======
+
+    def action_create_invoice(self, attachment_ids=False):
+        """Drop the zero-quantity lines of order lines that are already fully billed.
+
+        Odoo 19 adds every order line to the new bill, so lines billed on a
+        previous bill come back with quantity 0. Lines with something still
+        pending (e.g. not received yet) are kept: the bill needs them to stay
+        linked to the order.
+        """
+        invoices_before = self.invoice_ids
+        action = super().action_create_invoice(attachment_ids=attachment_ids)
+        precision = self.env["decimal.precision"].precision_get("Product Unit")
+        new_invoices = self.invoice_ids - invoices_before
+        new_invoices.invoice_line_ids.filtered(
+            lambda aml: aml.display_type == "product"
+            and not aml.is_downpayment
+            and aml.purchase_line_id
+            and float_is_zero(aml.quantity, precision_digits=precision)
+            and float_compare(
+                aml.purchase_line_id.qty_invoiced,
+                aml.purchase_line_id.product_qty,
+                precision_digits=precision,
+            )
+            >= 0
+        ).unlink()
+        return action
+
+    def _order_line_view_limit(self):
+        """Configurable page size for the order_line list; 0 keeps the core default (ticket 121312)."""
+        param = self.env["ir.config_parameter"].sudo().get_param("purchase_ux.order_line_view_limit")
+        try:
+            # clamp to 0..200 (200 = Odoo's native max; higher only renders more rows)
+            return min(max(int(param or 0), 0), 200)
+        except ValueError:
+            return 0
+
+    @api.model
+    def _get_view_cache_key(self, view_id=None, view_type="form", **options):
+        key = super()._get_view_cache_key(view_id=view_id, view_type=view_type, **options)
+        # only the form arch depends on this param, so vary just the form cache key on change
+        if view_type == "form":
+            key += (self._order_line_view_limit(),)
+        return key
+
+    @api.model
+    def _get_view(self, view_id=None, view_type="form", **options):
+        arch, view = super()._get_view(view_id=view_id, view_type=view_type, **options)
+        limit = self._order_line_view_limit()
+        if view_type == "form" and limit:
+            for node in arch.xpath("//field[@name='order_line']/list"):
+                node.set("limit", str(limit))
+        return arch, view
+>>>>>>> 2ed3d2e95a872d40a2eae39e7a2e617c3cd9ac66
