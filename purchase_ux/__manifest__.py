@@ -51,6 +51,8 @@
     "assets": {
         "web.assets_backend": [
             "purchase_ux/static/src/views/purchase_dashboard.xml",
+            "purchase_ux/static/src/views/purchase_dashboard.scss",
+            "purchase_ux/static/src/views/purchase_listview.xml",
         ],
     },
     "installable": True,
