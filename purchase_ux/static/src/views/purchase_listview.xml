@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- with records, the dashboard scrolls inside the list so the header stays sticky -->
+    <t t-name="purchase_ux.ListRenderer" t-inherit="purchase.ListRenderer" t-inherit-mode="extension">
+        <xpath expr="//PurchaseDashBoard" position="attributes">
+            <attribute name="t-if">showNoContentHelper</attribute>
+        </xpath>
+        <xpath expr="//div[@t-ref='root']" position="attributes">
+            <attribute name="t-att-class">{'o_purchase_ux_inner_dashboard': !showNoContentHelper}</attribute>
+        </xpath>
+        <xpath expr="//div[@t-ref='root']/t[@t-if='showNoContentHelper']" position="before">
+            <PurchaseDashBoard t-if="!showNoContentHelper" list="props.list"/>
+        </xpath>
+    </t>
+
+</templates>
