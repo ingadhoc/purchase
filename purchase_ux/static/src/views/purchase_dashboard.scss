@@ -1,0 +1,12 @@
+.o_purchase_dashboard_list_view .o_list_renderer:has(> .o_purchase_dashboard) {
+    @include media-only(screen) {
+        @include media-breakpoint-up(md) {
+            height: 100%;
+        }
+    }
+
+    > .o_purchase_dashboard {
+        position: sticky;
+        left: 0;
+    }
+}
