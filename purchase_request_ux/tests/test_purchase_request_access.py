@@ -36,7 +36,7 @@ class TestPurchaseRequestAccess(TransactionCase):
         """The extended group sits between user and manager.
 
         Given a request owned by another user, a user with the extended group
-        reads and writes it (and its chatter), but creates and deletes only
+        reads and writes it, its lines and its chatter, but creates and deletes only
         their own requests and lines. A plain request user does not see it.
         """
         request = self.request.with_user(self.extended)
@@ -51,7 +51,15 @@ class TestPurchaseRequestAccess(TransactionCase):
             request.description = "Checked by the extended user"
             request.message_post(body="Extended note", subtype_xmlid="mail.mt_note")
             self.assertEqual(self.request.description, "Checked by the extended user")
-            self.assertIn("Extended note", self.request.message_ids[0].body)
+            self.assertTrue(self.request.message_ids.filtered(lambda m: "Extended note" in (m.body or "")))
+
+        with self.subTest("modifies a line of another user's request, but does not delete it"):
+            line = request.line_ids
+            line.product_qty = 3.0
+            self.assertEqual(self.request.line_ids.product_qty, 3.0)
+            with self.assertRaises(AccessError), self.cr.savepoint():
+                line.unlink()
+            self.assertTrue(self.request.line_ids.exists())
 
         with self.subTest("does not create requests or lines on behalf of another user"):
             with self.assertRaises(AccessError), self.cr.savepoint():
