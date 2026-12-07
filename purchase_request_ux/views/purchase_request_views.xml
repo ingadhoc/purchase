@@ -12,4 +12,17 @@
             </xpath>
         </field>
     </record>
+
+    <!-- purchase_request's form has a lower priority than Odoo's, so it becomes the default line form -->
+    <record id="purchase_order_line_form2_sub" model="ir.ui.view">
+        <field name="name">purchase.order.line.form2</field>
+        <field name="model">purchase.order.line</field>
+        <field name="inherit_id" ref="purchase_request.purchase_order_line_form2_sub"/>
+        <field name="arch" type="xml">
+            <form position="attributes">
+                <attribute name="edit">false</attribute>
+                <attribute name="delete">false</attribute>
+            </form>
+        </field>
+    </record>
 </odoo>
