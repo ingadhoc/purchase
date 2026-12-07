@@ -94,7 +94,7 @@ class AccountMove(models.Model):
             ctx["default_account_move_id"] = self.id
             res["context"] = ctx
             # Show POLs with something pending, with a different criterion per document type:
-            # * on a bill (in_invoice): ordered qty not billed yet (product_qty > qty_invoiced),
+            # * on a bill (in_invoice): billable qty not billed yet (_get_billable_qty() > qty_invoiced),
             #   received or not, or qty pending to bill (qty_to_invoice > 0) for an over receipt,
             #   fully ordered but not fully billed. qty_to_invoice cannot be used alone because on
             #   products controlled on received quantities it is qty_received - qty_invoiced, so a
@@ -120,7 +120,7 @@ class AccountMove(models.Model):
                 if is_refund:
                     return float_compare(pol.qty_to_invoice, 0.0, precision_digits=uom_precision) < 0
                 return (
-                    float_compare(pol.product_qty, pol.qty_invoiced, precision_digits=uom_precision) > 0
+                    float_compare(pol._get_billable_qty(), pol.qty_invoiced, precision_digits=uom_precision) > 0
                     or float_compare(pol.qty_to_invoice, 0.0, precision_digits=uom_precision) > 0
                 )
 
