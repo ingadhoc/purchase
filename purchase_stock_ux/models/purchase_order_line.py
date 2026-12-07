@@ -5,7 +5,7 @@
 import logging
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.fields import Domain
 from odoo.tools import float_compare, float_is_zero
 
@@ -80,6 +80,14 @@ class PurchaseOrderLine(models.Model):
         return super().unlink()
 
     def button_cancel_remaining(self):
+        locked_orders = self.mapped("order_id").filtered("locked")
+        if locked_orders and not self.env.su and not self.env.user.has_group("purchase.group_purchase_manager"):
+            raise AccessError(
+                _(
+                    "Only Purchase Administrators can cancel remaining quantities on locked orders: %s",
+                    ", ".join(locked_orders.mapped("name")),
+                )
+            )
         # la cancelación de kits no está bien resuelta ya que odoo
         # solo computa la cantidad entregada cuando todo el kit se entregó.
         # Cuestión que, por ahora, desactivamos la cancelación de kits.
