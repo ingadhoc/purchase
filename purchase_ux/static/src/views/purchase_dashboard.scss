@@ -1,4 +1,4 @@
-.o_purchase_dashboard_list_view .o_list_renderer.o_purchase_ux_inner_dashboard {
+.o_purchase_dashboard_list_view .o_list_renderer:has(> .o_purchase_dashboard) {
     @include media-only(screen) {
         @include media-breakpoint-up(md) {
             height: 100%;
