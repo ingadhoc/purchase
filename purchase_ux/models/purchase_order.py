@@ -165,6 +165,28 @@ class PurchaseOrder(models.Model):
         ).unlink()
         return action
 
+    def action_view_invoice(self, invoices=False):
+        """Warn when the bills exist but belong to companies that are not active.
+
+        The bill count is stored, so the button shows, but core re-reads the
+        bills under the multi-company rules, finds none and fails.
+        """
+        if not invoices:
+            self.invalidate_model(["invoice_ids"])
+            if not self.invoice_ids:
+                hidden_companies = self.sudo().order_line.invoice_lines.move_id.company_id
+                if hidden_companies and hidden_companies <= self.env.user.company_ids:
+                    raise UserError(
+                        _(
+                            "The vendor bills of this order belong to companies that are not active: %(companies)s. "
+                            "Activate them in the company selector to see the bills.",
+                            companies=", ".join(hidden_companies.mapped("display_name")),
+                        )
+                    )
+                if hidden_companies:
+                    raise UserError(_("The vendor bills of this order belong to a company you don't have access to."))
+        return super().action_view_invoice(invoices=invoices)
+
     def _order_line_view_limit(self):
         """Configurable page size for the order_line list; 0 keeps the core default (ticket 121312)."""
         param = self.env["ir.config_parameter"].sudo().get_param("purchase_ux.order_line_view_limit")
