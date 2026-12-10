@@ -164,3 +164,28 @@ class PurchaseOrder(models.Model):
             >= 0
         ).unlink()
         return action
+
+    def action_view_invoice(self, invoices=False):
+        """Warn when the order has bills but the user can see none of them.
+
+        The bill count is stored, so the button shows, but core re-reads the
+        bills under the record rules, finds none and fails.
+        """
+        if not invoices:
+            self.invalidate_model(["invoice_ids"])
+            if not self.invoice_ids:
+                bill_companies = self.sudo().order_line.invoice_lines.move_id.company_id
+                # Only name companies the user can activate: the bills can also be
+                # hidden by other record rules, or be in companies without access.
+                inactive_companies = (bill_companies & self.env.user.company_ids) - self.env.companies
+                if inactive_companies:
+                    raise UserError(
+                        _(
+                            "The vendor bills of this order belong to companies that are not active: %(companies)s. "
+                            "Activate them in the company selector to see the bills.",
+                            companies=", ".join(inactive_companies.mapped("display_name")),
+                        )
+                    )
+                if bill_companies:
+                    raise UserError(_("You don't have access to the vendor bills of this order."))
+        return super().action_view_invoice(invoices=invoices)

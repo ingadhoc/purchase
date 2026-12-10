@@ -4,6 +4,7 @@
 ##############################################################################
 from odoo import Command
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
+from odoo.exceptions import UserError
 from odoo.tests import tagged
 
 
@@ -74,3 +75,52 @@ class TestCreateBill(AccountTestInvoicingCommon):
         line = self._product_lines(bill)
         self.assertEqual(line.purchase_line_id, po.order_line)
         self.assertEqual(line.quantity, 0.0)
+
+    def test_view_bills_of_inactive_branch(self):
+        """The bills button warns about bills of a branch that is not active, instead of failing."""
+        main = self.env.company
+        branch = self.env["res.company"].create(
+            {"name": "Inactive Branch", "parent_id": main.id, "country_id": main.country_id.id}
+        )
+        self.env.user.company_ids |= branch
+        po = self._create_po([(self.product_a, 1)])
+        bill = self._create_bill(po)
+        bill.with_context(allowed_company_ids=(main | branch).ids).company_id = branch
+
+        with self.assertRaisesRegex(UserError, "Inactive Branch"):
+            po.with_context(allowed_company_ids=main.ids).action_view_invoice()
+
+        action = po.with_context(allowed_company_ids=(main | branch).ids).action_view_invoice()
+        self.assertEqual(action["res_id"], bill.id)
+
+    def test_view_bills_without_access(self):
+        """Bills hidden for another reason get a generic warning that names no company."""
+        main = self.env.company
+        po = self._create_po([(self.product_a, 1)])
+        bill = self._create_bill(po)
+        generic = "You don't have access to the vendor bills of this order."
+
+        # Hidden by a read restriction while its company is active
+        rule = self.env["ir.access"].create(
+            {
+                "name": "Hide the test bill",
+                "model_id": self.env["ir.model"]._get_id("account.move"),
+                "operation": "r",
+                "domain": f"[('id', '!=', {bill.id})]",
+            }
+        )
+        with self.assertRaises(UserError) as error:
+            po.with_context(allowed_company_ids=main.ids).action_view_invoice()
+        self.assertEqual(str(error.exception), generic)
+        rule.unlink()
+
+        # In a branch the user has no access to
+        restricted = self.env["res.company"].create(
+            {"name": "Restricted Branch", "parent_id": main.id, "country_id": main.country_id.id}
+        )
+        bill.sudo().company_id = restricted
+        # Creating a company gives the current user access to it
+        self.env.user.company_ids -= restricted
+        with self.assertRaises(UserError) as error:
+            po.with_context(allowed_company_ids=main.ids).action_view_invoice()
+        self.assertEqual(str(error.exception), generic)
