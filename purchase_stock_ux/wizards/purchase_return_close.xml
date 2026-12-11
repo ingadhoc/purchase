@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="purchase_return_close_form" model="ir.ui.view">
+        <field name="name">purchase.return.close.form</field>
+        <field name="model">purchase.return.close</field>
+        <field name="arch" type="xml">
+            <form>
+                <field name="picking_ids" invisible="1"/>
+                <p>
+                    Will the vendor deliver the returned products again?
+                </p>
+                <ul>
+                    <li><strong>Close the purchase</strong>: we keep what is left. The ordered quantity is set to the received quantity, so the returned products are not billed (or a vendor credit note is pending if they were), and anything still to receive is cancelled.</li>
+                    <li><strong>Keep pending</strong>: the vendor will deliver the returned products again. The purchase stays to receive and to bill for the ordered quantity.</li>
+                </ul>
+                <field name="purchase_order_ids" widget="many2many_tags" readonly="1"/>
+                <footer>
+                    <button string="Close the purchase" name="action_close" type="object" class="btn-primary"/>
+                    <button string="Keep pending" name="action_keep" type="object" class="btn-secondary"/>
+                    <button string="Cancel" class="btn btn-default" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

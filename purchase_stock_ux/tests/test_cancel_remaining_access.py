@@ -32,7 +32,7 @@ class TestCancelRemainingAccess(PurchaseTestCommon):
         po.button_confirm()
         picking = po.picking_ids
         picking.move_ids.write({"quantity": received, "picked": True})
-        res = picking.button_validate()
+        res = picking.with_context(purchase_return_close=False).button_validate()
         self.env[res["res_model"]].with_context(**res["context"]).create({}).process()
         return po
 

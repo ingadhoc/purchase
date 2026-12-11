@@ -43,7 +43,7 @@ class TestPurchaseOrder(PurchaseTestCommon):
         return_move.write({"product_uom_qty": qty, "to_refund": to_refund})
         return_picking.action_confirm()
         return_move.quantity = qty
-        return_picking.with_context(skip_backorder=True).button_validate()
+        return_picking.with_context(skip_backorder=True, purchase_return_close=False).button_validate()
         return return_picking
 
     def test_invoice_excludes_fully_returned_lines(self):
@@ -82,7 +82,7 @@ class TestPurchaseOrder(PurchaseTestCommon):
         picking = po.picking_ids
         for move in picking.move_ids:
             move.quantity = move.product_uom_qty
-        picking.with_context(skip_backorder=True).button_validate()
+        picking.with_context(skip_backorder=True, purchase_return_close=False).button_validate()
 
         # Fully return only product2 (line 2)
         self._create_return_for_product(picking, product2, qty=5)
@@ -154,7 +154,7 @@ class TestPurchaseOrder(PurchaseTestCommon):
 
         picking = po.picking_ids
         picking.move_ids.quantity = 10
-        picking.with_context(skip_backorder=True).button_validate()
+        picking.with_context(skip_backorder=True, purchase_return_close=False).button_validate()
 
         self._create_return_for_product(picking, self.product, qty=4)
 
@@ -186,7 +186,7 @@ class TestPurchaseOrder(PurchaseTestCommon):
 
         picking = po.picking_ids
         picking.move_ids.quantity = 10
-        picking.with_context(skip_backorder=True).button_validate()
+        picking.with_context(skip_backorder=True, purchase_return_close=False).button_validate()
 
         self._create_return_for_product(picking, self.product, qty=4)
 
@@ -215,7 +215,7 @@ class TestPurchaseOrder(PurchaseTestCommon):
 
         picking = po.picking_ids
         picking.move_ids.quantity = 10
-        picking.with_context(skip_backorder=True).button_validate()
+        picking.with_context(skip_backorder=True, purchase_return_close=False).button_validate()
         line = po.order_line
 
         # Mimic the subcontracting receipt move: done, to_refund, internal source
@@ -289,7 +289,7 @@ class TestPurchaseOrder(PurchaseTestCommon):
         picking = po.picking_ids
         for move in picking.move_ids:
             move.quantity = move.product_uom_qty
-        picking.with_context(skip_backorder=True).button_validate()
+        picking.with_context(skip_backorder=True, purchase_return_close=False).button_validate()
 
         # Fully return product2 so its line drops to qty_to_invoice = 0
         self._create_return_for_product(picking, product2, qty=5)
@@ -405,12 +405,12 @@ class TestPurchaseOrder(PurchaseTestCommon):
 
         picking = po.picking_ids
         picking.move_ids.quantity = 4
-        picking.with_context(skip_backorder=True).button_validate()
+        picking.with_context(skip_backorder=True, purchase_return_close=False).button_validate()
         self.assertEqual(line.receipt_status, "partial")
 
         backorder = po.picking_ids - picking
         backorder.move_ids.quantity = 6
-        backorder.with_context(skip_backorder=True).button_validate()
+        backorder.with_context(skip_backorder=True, purchase_return_close=False).button_validate()
         self.assertEqual(line.receipt_status, "full")
 
     def test_internal_notes_go_to_receipt(self):
