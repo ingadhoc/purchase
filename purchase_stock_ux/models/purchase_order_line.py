@@ -80,6 +80,22 @@ class PurchaseOrderLine(models.Model):
         return super().unlink()
 
     def button_cancel_remaining(self):
+        open_returns = self._get_open_returns()
+        if open_returns:
+            if self.env.context.get("purchase_return_close"):
+                raise UserError(
+                    _(
+                        "The purchase cannot be closed while these other returns are open: %s. Validate or "
+                        "cancel them first, or choose Keep pending.",
+                        ", ".join(open_returns.mapped("name")),
+                    )
+                )
+            raise UserError(
+                _(
+                    "Validate or cancel these returns before cancelling the remaining quantity: %s",
+                    ", ".join(open_returns.mapped("name")),
+                )
+            )
         locked_orders = self.mapped("order_id").filtered("locked")
         if locked_orders and not self.env.su and not self.env.user.has_group("purchase.group_purchase_manager"):
             raise AccessError(
@@ -92,27 +108,12 @@ class PurchaseOrderLine(models.Model):
         # solo computa la cantidad entregada cuando todo el kit se entregó.
         # Cuestión que, por ahora, desactivamos la cancelación de kits.
 
-        bom_enable = "bom_ids" in self.env["product.template"]._fields
         for rec in self:
             old_product_qty = rec.product_qty
-            # TODO tal vez cambiar en v10
-            # en este caso si lo bloqueamos ya que si llegan a querer generar
-            # nc lo pueden hacer con el buscar líneas de las facturas
-            # y luego lo pueden terminar cancelando
-            if rec.qty_invoiced > rec.qty_received:
+            if rec._is_kit():
                 raise UserError(
-                    _(
-                        "You can not cancel remianing qty to receive because "
-                        "there are more product invoiced than the received. "
-                        "You should correct invoice or ask for a refund"
-                    )
+                    _("Cancel remaining can't be called for Kit Products (products with a bom of type kit).")
                 )
-            if bom_enable:
-                bom = self.env["mrp.bom"]._bom_find(products=rec.product_id)[rec.product_id]
-                if bom and bom.type == "phantom":
-                    raise UserError(
-                        _("Cancel remaining can't be called for Kit Products (products with a bom of type kit).")
-                    )
             # Subcontracting: once core nets the negative move, mrp_subcontracting runs action_assign
             # on the emptied receipt and raises. Cancel the remainder first so no negative move is
             # created; like core's netting, don't propagate the cancel to destination moves.
@@ -141,7 +142,11 @@ class PurchaseOrderLine(models.Model):
                     subcontracted_moves.with_context(cancel_from_order=True)._action_cancel()
             if not rec._get_remaining_moves_to_cancel():
                 rec = rec.with_context(cancel_remaining_line_ids=rec.ids)
-            rec.with_context(cancel_from_order=True).product_qty = rec.qty_received + rec.qty_returned
+            # cancel remaining only lowers the quantity, and never below zero
+            new_qty = min(max(rec.qty_received + rec._get_pending_exchange_qty(), 0.0), old_product_qty)
+            if rec.uom_id.compare(new_qty, old_product_qty) == 0:
+                continue
+            rec.with_context(cancel_from_order=True).product_qty = new_qty
             # Bajar product_qty hace que Odoo (>=16) reduzca los moves, pero no siempre cancela el
             # remanente de recepción: si hubo una devolución con reembolso, o si el move negativo no
             # netea contra el pendiente (precio/ubicación final distintos), queda una recepción viva en
@@ -159,6 +164,31 @@ class PurchaseOrderLine(models.Model):
                 body=_('Cancel remaining call for line "%s" (id %s), line qty updated from %s to %s')
                 % (rec.label, rec.id, old_product_qty, rec.product_qty)
             )
+
+    def _get_open_returns(self):
+        """Vendor returns of the lines still to validate: Odoo already counts them as going back."""
+        return self.move_ids.filtered(
+            lambda m: (
+                m.state not in ("done", "cancel")
+                and m.origin_returned_move_id
+                and m.to_refund
+                and m.product_uom_qty
+                and m._is_purchase_return()
+            )
+        ).picking_id - self.env["stock.picking"].browse(self.env.context.get("skip_open_return_ids", []))
+
+    def _is_kit(self):
+        self.ensure_one()
+        if "bom_ids" not in self.env["product.template"]._fields:
+            return False
+        bom = self.env["mrp.bom"]._bom_find(products=self.product_id)[self.product_id]
+        return bool(bom and bom.type == "phantom")
+
+    def _get_pending_exchange_qty(self):
+        """Quantity the vendor still has to deliver to replace a return (Exchange)."""
+        self.ensure_one()
+        moves = self.move_ids.filtered(lambda m: m.state not in ("done", "cancel") and m._is_exchange_receipt())
+        return sum(m.uom_id._compute_quantity(m.product_uom_qty, self.uom_id) for m in moves)
 
     def _create_or_update_picking(self):
         # Nothing left to receive: unlike 19, core 20 would create a new receipt for the destination
@@ -208,7 +238,6 @@ class PurchaseOrderLine(models.Model):
         "display_type",
         "order_id.state",
         "qty_received",
-        "qty_returned",
         "product_qty",
         "order_id.force_delivered_status",
     )
@@ -224,7 +253,7 @@ class PurchaseOrderLine(models.Model):
 
             # 'full' antes que 'pending': una línea sin nada pedido (product_qty 0, ej. anulada
             # bajando la cantidad) no tiene nada por recibir
-            qty_total = line.qty_received + line.qty_returned
+            qty_total = line.qty_received
             if float_compare(qty_total, line.product_qty, precision_digits=precision) >= 0:
                 line.receipt_status = "full"
             elif float_is_zero(qty_total, precision_digits=precision):
@@ -260,7 +289,7 @@ class PurchaseOrderLine(models.Model):
             for move in line._get_po_line_moves().filtered(
                 lambda m: m.state == "done" and m.to_refund and m._is_purchase_return()
             ):
-                qty += move.uom_id._compute_quantity(move.product_uom_qty, line.uom_id)
+                qty += move.uom_id._compute_quantity(move.quantity, line.uom_id)
             line.qty_returned = qty
 
     # Overwrite the origin method to introduce the qty_on_voucher
