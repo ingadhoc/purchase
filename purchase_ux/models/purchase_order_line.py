@@ -76,6 +76,11 @@ class PurchaseOrderLine(models.Model):
             else:
                 line.qty_to_invoice = 0
 
+    def _get_billable_qty(self):
+        """Quantity the vendor can bill in total on this line: the ordered quantity."""
+        self.ensure_one()
+        return self.product_qty
+
     def action_line_form(self):
         self.ensure_one()
         return {

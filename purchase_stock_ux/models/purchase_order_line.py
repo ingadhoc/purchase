@@ -315,6 +315,10 @@ class PurchaseOrderLine(models.Model):
             else:
                 line.qty_to_invoice = 0
 
+    def _get_billable_qty(self):
+        # product_qty does not drop with a return to the vendor, same criterion as invoice_status
+        return super()._get_billable_qty() - self.qty_returned
+
     @api.depends("order_id.state", "qty_invoiced", "product_qty", "qty_to_invoice", "order_id.force_invoiced_status")
     def _compute_invoice_status(self):
         precision = self.env["decimal.precision"].precision_get("Product Unit of Measure")
