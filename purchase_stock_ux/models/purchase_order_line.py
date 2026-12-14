@@ -39,6 +39,42 @@ class PurchaseOrderLine(models.Model):
         string="Returned", copy=False, default=0.0, readonly=True, compute="_compute_qty_returned"
     )
 
+    # Set by the purchase screen once the user was warned that lowering the line to 0 returns the received goods
+    confirm_vendor_return = fields.Boolean(
+        compute="_compute_confirm_vendor_return", inverse="_inverse_confirm_vendor_return"
+    )
+
+    def _compute_confirm_vendor_return(self):
+        self.confirm_vendor_return = False
+
+    def _inverse_confirm_vendor_return(self):
+        pass
+
+    def _creates_vendor_return(self, new_qty):
+        """Odoo 20 sends the received goods back to the vendor when a received line goes down to 0."""
+        self.ensure_one()
+        return (
+            self.state == "purchase"
+            and self.product_id.type == "consu"
+            and self.uom_id.is_zero(new_qty)
+            and not self.uom_id.is_zero(self.qty_received)
+        )
+
+    def write(self, vals):
+        confirmed = vals.pop("confirm_vendor_return", False)
+        if "product_qty" in vals and not confirmed and not self.env.context.get("cancel_from_order"):
+            lines = self.filtered(lambda line: line._creates_vendor_return(vals["product_qty"]))
+            if lines:
+                raise UserError(
+                    _(
+                        "Setting a received line to 0 makes Odoo return the received products to the vendor "
+                        "(%(products)s). To return products, use Return on the receipt; to lower the line on "
+                        "purpose, do it from the purchase order screen.",
+                        products=", ".join(lines.product_id.mapped("display_name")),
+                    )
+                )
+        return super().write(vals)
+
     @api.depends_context("voucher")
     def _compute_qty_on_voucher(self):
         # al calcular por voucher no tenemos en cuenta el metodo de facturacion
@@ -270,6 +306,20 @@ class PurchaseOrderLine(models.Model):
 
     @api.onchange("product_qty")
     def _onchange_product_qty(self):
+        if self._origin and self._creates_vendor_return(self.product_qty):
+            self.confirm_vendor_return = True
+            return {
+                "warning": {
+                    "title": _("Return to the vendor"),
+                    "message": _(
+                        "The line goes to 0 with %(qty)s %(uom)s already received: when saving, Odoo creates a "
+                        "return to the vendor for them. If that is not what you want, discard the change. To "
+                        "close the purchase without returning anything, use Cancel remaining.",
+                        qty=self.qty_received,
+                        uom=self.uom_id.name,
+                    ),
+                }
+            }
         if (
             self.state == "purchase"
             and self.product_id.type in ["product", "consu"]
