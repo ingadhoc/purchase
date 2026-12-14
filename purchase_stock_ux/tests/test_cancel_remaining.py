@@ -638,3 +638,50 @@ class TestCancelRemaining(PurchaseTestCommon):
         self.assertEqual(return_picking.state, "done")
         self.assertEqual(po.order_line.product_qty, 7)
         self.assertEqual(sale.order_line.product_uom_qty, 7)
+
+    def _mto_purchase(self, name):
+        """Compra generada por una venta (MTO), recibida y con la entrega al cliente abierta."""
+        self.warehouse.reception_steps = "one_step"
+        self.warehouse.delivery_steps = "ship_only"
+        mto_route = self.warehouse.mto_pull_id.route_id
+        mto_route.active = True
+        mto_route.product_selectable = True
+        buy_route = self.warehouse.buy_pull_id.route_id
+        buy_route.product_selectable = True
+        product = self._product(name)
+        product.route_ids = [Command.link(mto_route.id), Command.link(buy_route.id)]
+        product.seller_ids = [Command.create({"partner_id": self.partner.id, "price": 10.0})]
+        sale_vals = {
+            "partner_id": self.env["res.partner"].create({"name": "CR MTO customer"}).id,
+            "order_line": [Command.create({"product_id": product.id, "product_uom_qty": 10})],
+        }
+        if "ignore_exception" in self.env["sale.order"]._fields:
+            sale_vals["ignore_exception"] = True
+        sale = self.env["sale.order"].create(sale_vals)
+        sale.action_confirm()
+        po = self.env["purchase.order.line"].search([("product_id", "=", product.id)]).order_id
+        po.button_confirm()
+        self._receive_partial_at_input(po, 6)
+        return sale, po
+
+    def test_mto_return_does_not_offer_close(self):
+        """MTO: si la compra todavía alimenta una entrega abierta, Cerrar no se ofrece ni se aplica."""
+        if "sale_line_id" not in self.env["stock.move"]._fields:
+            self.skipTest("sale_stock is not installed")
+        sale, po = self._mto_purchase("CR MTO no close")
+        line = po.order_line
+        # the received goods are reserved for the customer delivery, as when it is done by hand
+        sale.picking_ids.do_unreserve()
+        return_picking = self._return(po, 2, validate=False)
+        return_picking.action_assign()
+        return_picking.move_ids.quantity = 2
+        return_picking.move_ids.picked = True
+
+        res = return_picking.button_validate()
+        wizard = self.env["purchase.return.close"].with_context(**res["context"]).create({})
+        self.assertIn(sale.picking_ids.name, wizard.feeding_delivery_names)
+
+        wizard.action_close()
+        self.assertEqual(return_picking.state, "done")
+        self.assertEqual(line.product_qty, 10, "La compra queda pendiente: la entrega al cliente sigue abierta.")
+        self.assertFalse(return_picking.purchase_return_closed)

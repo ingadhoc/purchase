@@ -39,18 +39,22 @@ class StockPicking(models.Model):
         return super()._pre_action_done_hook()
 
     def _action_done(self):
-        lines = self.env["purchase.order.line"]
-        closed = self.env["stock.picking"]
+        lines_by_picking = {}
         if self.env.context.get("purchase_return_close"):
-            lines = self._get_purchase_return_lines()
-            closed = self.filtered(lambda p: p._get_purchase_return_lines())
+            # a line still feeding a delivery to the customer (MTO) is never closed: its delivery would lose
+            # its origin
+            lines_by_picking = {
+                picking: picking._get_purchase_return_lines()._filter_not_feeding_deliveries() for picking in self
+            }
         res = super()._action_done()
+        lines = self.env["purchase.order.line"].union(*lines_by_picking.values())
+        lines = lines.filtered(lambda line: line.receipt_status in ("pending", "partial"))
         # the backorder of the return being validated is not another open return. Whoever validates the
         # return can close the purchase, as on sales (locked order or a stock-only user included)
-        lines.sudo().filtered(lambda line: line.receipt_status in ("pending", "partial")).with_context(
-            skip_open_return_ids=(self | self.backorder_ids).ids
-        ).button_cancel_remaining()
-        closed.purchase_return_closed = True
+        lines.sudo().with_context(skip_open_return_ids=(self | self.backorder_ids).ids).button_cancel_remaining()
+        for picking, picking_lines in lines_by_picking.items():
+            if picking_lines & lines:
+                picking.purchase_return_closed = True
         return res
 
     def action_exchange(self):

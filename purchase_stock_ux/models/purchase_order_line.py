@@ -177,6 +177,13 @@ class PurchaseOrderLine(models.Model):
             )
         ).picking_id - self.env["stock.picking"].browse(self.env.context.get("skip_open_return_ids", []))
 
+    def _filter_not_feeding_deliveries(self):
+        """Lines whose goods are not reserved for a delivery still open (MTO): closing those is safe."""
+        return self.filtered(lambda line: not line._get_open_dest_moves())
+
+    def _get_open_dest_moves(self):
+        return self.move_dest_ids.filtered(lambda m: m.state not in ("done", "cancel"))
+
     def _is_kit(self):
         self.ensure_one()
         if "bom_ids" not in self.env["product.template"]._fields:
