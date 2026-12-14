@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="purchase_return_close_form" model="ir.ui.view">
+        <field name="name">purchase.return.close.form</field>
+        <field name="model">purchase.return.close</field>
+        <field name="arch" type="xml">
+            <form>
+                <field name="picking_ids" invisible="1"/>
+                <p>
+                    Will the vendor deliver the returned products again?
+                </p>
+                <ul>
+                    <li><strong>Close the purchase</strong>: we keep what is left. The ordered quantity is set to the received quantity, so the returned products are not billed (or a vendor credit note is pending if they were), and anything still to receive is cancelled.</li>
+                    <li><strong>Keep pending</strong>: the vendor will deliver the returned products again. The purchase stays to receive and to bill for the ordered quantity.</li>
+                </ul>
+                <field name="purchase_order_ids" widget="many2many_tags" readonly="1"/>
+                <p invisible="not sale_order_names">
+                    The products come from the customer, so the same applies to the sale: <field name="sale_order_names" class="oe_inline" readonly="1"/>.
+                </p>
+                <div class="alert alert-info" role="alert" invisible="not feeding_delivery_names">
+                    The purchase cannot be closed now: it was bought for a customer delivery still open (<field name="feeding_delivery_names" class="oe_inline" readonly="1"/>), which would be left without its origin. Keep it pending, and once the sale is delivered or its remaining quantity cancelled, cancel the remaining quantity of the purchase.
+                </div>
+                <footer>
+                    <button string="Close the purchase" name="action_close" type="object" class="btn-primary" invisible="feeding_delivery_names"/>
+                    <button string="Keep pending" name="action_keep" type="object" class="btn-secondary"/>
+                    <button string="Cancel" class="btn btn-default" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
