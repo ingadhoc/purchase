@@ -607,3 +607,34 @@ class TestCancelRemaining(PurchaseTestCommon):
         self.assertTrue(return_picking.purchase_return_closed)
         with self.assertRaises(UserError):
             return_picking.action_exchange()
+
+    def test_dropship_return_asks_once(self):
+        """Dropship: la devolución del cliente al proveedor pregunta una sola vez y cierra venta y compra."""
+        if "stock_dropshipping" not in self.env["ir.module.module"]._installed() or "sale.return.close" not in self.env:
+            self.skipTest("stock_dropshipping or sale_stock_ux is not installed")
+        product = self._product("CR dropship")
+        product.route_ids = [Command.link(self.env.ref("stock_dropshipping.route_drop_shipping").id)]
+        product.seller_ids = [Command.create({"partner_id": self.partner.id, "price": 10.0})]
+        sale_vals = {
+            "partner_id": self.env["res.partner"].create({"name": "CR dropship customer"}).id,
+            "order_line": [Command.create({"product_id": product.id, "product_uom_qty": 10})],
+        }
+        if "ignore_exception" in self.env["sale.order"]._fields:
+            sale_vals["ignore_exception"] = True
+        sale = self.env["sale.order"].create(sale_vals)
+        sale.action_confirm()
+        po = self.env["purchase.order.line"].search([("product_id", "=", product.id)]).order_id
+        po.button_confirm()
+        self._validate(po.picking_ids)
+        return_picking = self.env["stock.picking"].browse(po.picking_ids.action_return()["res_id"])
+        return_picking.move_ids.product_uom_qty = 3
+        return_picking.action_confirm()
+
+        res = return_picking.button_validate()
+        wizard = self.env[res["res_model"]].with_context(**res["context"]).create({})
+        res = wizard.action_close()
+
+        self.assertNotIn(isinstance(res, dict) and res.get("res_model"), ("sale.return.close", "purchase.return.close"))
+        self.assertEqual(return_picking.state, "done")
+        self.assertEqual(po.order_line.product_qty, 7)
+        self.assertEqual(sale.order_line.product_uom_qty, 7)
