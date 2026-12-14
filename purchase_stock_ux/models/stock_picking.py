@@ -42,8 +42,10 @@ class StockPicking(models.Model):
         lines = self.env["purchase.order.line"]
         closed = self.env["stock.picking"]
         if self.env.context.get("purchase_return_close"):
-            lines = self._get_purchase_return_lines()
-            closed = self.filtered(lambda p: p._get_purchase_return_lines())
+            # a line still feeding a delivery to the customer (MTO) is never closed: its delivery would lose
+            # its origin
+            lines = self._get_purchase_return_lines()._filter_not_feeding_deliveries()
+            closed = self.filtered(lambda p: p._get_purchase_return_lines() & lines)
         res = super()._action_done()
         # the backorder of the return being validated is not another open return. Whoever validates the
         # return can close the purchase, as on sales (locked order or a stock-only user included)

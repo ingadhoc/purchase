@@ -12,6 +12,7 @@ class PurchaseReturnClose(models.TransientModel):
     picking_ids = fields.Many2many("stock.picking", required=True)
     purchase_order_ids = fields.Many2many("purchase.order", compute="_compute_purchase_order_ids")
     sale_order_names = fields.Char(compute="_compute_purchase_order_ids")
+    feeding_delivery_names = fields.Char(compute="_compute_purchase_order_ids")
 
     def _compute_purchase_order_ids(self):
         for wizard in self:
@@ -22,6 +23,7 @@ class PurchaseReturnClose(models.TransientModel):
                 moves = wizard.picking_ids.move_ids.filtered(lambda m: m.purchase_line_id in lines)
                 sale_names = moves.sale_line_id.order_id.mapped("name")
             wizard.sale_order_names = ", ".join(sale_names)
+            wizard.feeding_delivery_names = ", ".join(lines._get_open_dest_moves().picking_id.mapped("name"))
 
     # A dropship return also comes from the customer: the same answer is used for the sale, so it is asked
     # once (sale_return_close is the key sale_stock_ux reads)
