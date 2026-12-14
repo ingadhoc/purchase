@@ -2,11 +2,16 @@
 # For copyright and license notices, see __manifest__.py file in module root
 # directory
 ##############################################################################
-from odoo import _, models
+from odoo import _, fields, models
+from odoo.exceptions import UserError
 
 
 class StockPicking(models.Model):
     _inherit = "stock.picking"
+
+    purchase_return_closed = fields.Boolean(
+        copy=False, readonly=True, help="The purchase was closed when validating this vendor return."
+    )
 
     def _get_purchase_return_lines(self):
         """Purchase lines of the vendor returns in self still to validate, unless an Exchange already replaces them."""
@@ -35,12 +40,25 @@ class StockPicking(models.Model):
 
     def _action_done(self):
         lines = self.env["purchase.order.line"]
+        closed = self.env["stock.picking"]
         if self.env.context.get("purchase_return_close"):
             lines = self._get_purchase_return_lines()
+            closed = self.filtered(lambda p: p._get_purchase_return_lines())
         res = super()._action_done()
         # the backorder of the return being validated is not another open return. Whoever validates the
         # return can close the purchase, as on sales (locked order or a stock-only user included)
         lines.sudo().filtered(lambda line: line.receipt_status in ("pending", "partial")).with_context(
             skip_open_return_ids=(self | self.backorder_ids).ids
         ).button_cancel_remaining()
+        closed.purchase_return_closed = True
         return res
+
+    def action_exchange(self):
+        if self.purchase_return_closed:
+            raise UserError(
+                _(
+                    "This return closed the purchase, so we keep what is left. To receive the products "
+                    "again, increase the quantity on the purchase order."
+                )
+            )
+        return super().action_exchange()

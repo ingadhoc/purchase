@@ -595,3 +595,15 @@ class TestCancelRemaining(PurchaseTestCommon):
 
         self.assertEqual(return_picking.state, "done")
         self.assertEqual(line.product_qty, 7)
+
+    def test_no_exchange_after_closing(self):
+        """Una devolución que cerró la compra no ofrece Cambio: recibiría más de lo pedido."""
+        self.warehouse.reception_steps = "one_step"
+        po = self._confirm_po(self._product("CR no exchange"), 10)
+        self._receive_full(po)
+        return_picking = self._return(po, 3, validate=False)
+        self._answer_return(return_picking, close=True)
+
+        self.assertTrue(return_picking.purchase_return_closed)
+        with self.assertRaises(UserError):
+            return_picking.action_exchange()

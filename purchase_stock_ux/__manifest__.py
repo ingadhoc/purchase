@@ -37,6 +37,7 @@
         "views/purchase_order_views.xml",
         "views/purchase_line_views.xml",
         "views/stock_move_views.xml",
+        "views/stock_picking_views.xml",
         "wizards/res_config_settings_views.xml",
         "wizards/purchase_order_cancel_remaining.xml",
         "wizards/purchase_return_close.xml",
