@@ -1,6 +1,7 @@
 from odoo import Command
 from odoo.addons.purchase_stock.tests.common import PurchaseTestCommon
 from odoo.exceptions import UserError
+from odoo.tests import Form
 
 
 class TestCancelRemaining(PurchaseTestCommon):
@@ -685,3 +686,23 @@ class TestCancelRemaining(PurchaseTestCommon):
         self.assertEqual(return_picking.state, "done")
         self.assertEqual(line.product_qty, 10, "La compra queda pendiente: la entrega al cliente sigue abierta.")
         self.assertFalse(return_picking.purchase_return_closed)
+
+    def test_lower_received_line_to_zero(self):
+        """Bajar a 0 una línea recibida crea una devolución al proveedor: solo desde la pantalla, avisando."""
+        self.warehouse.reception_steps = "one_step"
+        po = self._confirm_po(self._product("CR lower to zero"), 10)
+        line = po.order_line
+        self._receive_full(po)
+
+        with self.assertRaises(UserError):
+            line.product_qty = 0
+        with self.assertRaises(UserError):
+            po.write({"order_line": [Command.update(line.id, {"product_qty": 0})]})
+
+        # the screen shows the warning and lets it go on
+        with self.assertLogs("odoo.tests.form.onchange", "WARNING"), Form(po) as po_form:
+            with po_form.order_line.edit(0) as line_form:
+                line_form.product_qty = 0
+        self.assertEqual(line.product_qty, 0)
+        to_vendor = po.picking_ids.filtered(lambda p: p.location_dest_id.usage == "supplier")
+        self.assertTrue(to_vendor, "Odoo crea la devolución al proveedor, como en 20.")
