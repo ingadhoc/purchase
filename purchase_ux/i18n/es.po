@@ -653,6 +653,17 @@ msgid "Skip File Upload"
 msgstr "Omitir la carga del archivo"
 
 #. module: purchase_ux
+#. odoo-python
+#: code:addons/purchase_ux/models/purchase_order.py:0
+msgid ""
+"The vendor bills of this order belong to companies that are not active: "
+"%(companies)s. Activate them in the company selector to see the bills."
+msgstr ""
+"Las facturas de proveedor de esta orden pertenecen a compañías que no están "
+"activas: %(companies)s. Actívelas en el selector de compañías para ver las "
+"facturas."
+
+#. module: purchase_ux
 #: model_terms:ir.ui.view,arch_db:purchase_ux.purchase_order_form
 msgid ""
 "This order will be setted as invoiced. This operation can't be undone. Are "
@@ -704,6 +715,12 @@ msgid ""
 msgstr ""
 "Si está activo, las facturas se crean directamente desde las órdenes de "
 "compra, sin necesidad de cargar el archivo."
+
+#. module: purchase_ux
+#. odoo-python
+#: code:addons/purchase_ux/models/purchase_order.py:0
+msgid "You don't have access to the vendor bills of this order."
+msgstr "No tiene acceso a las facturas de proveedor de esta orden."
 
 #. module: purchase_ux
 #: model_terms:ir.ui.view,arch_db:purchase_ux.purchase_order_line_add_to_invoice_form
