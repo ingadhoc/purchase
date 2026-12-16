@@ -495,6 +495,14 @@ msgid "Skip File Upload"
 msgstr ""
 
 #. module: purchase_ux
+#. odoo-python
+#: code:addons/purchase_ux/models/purchase_order.py:0
+msgid ""
+"The vendor bills of this order belong to companies that are not active: "
+"%(companies)s. Activate them in the company selector to see the bills."
+msgstr ""
+
+#. module: purchase_ux
 #: model_terms:ir.ui.view,arch_db:purchase_ux.purchase_order_form
 msgid ""
 "This order will be setted as invoiced. This operation can't be undone. Are "
@@ -541,6 +549,12 @@ msgstr ""
 msgid ""
 "When enabled, bills will be created directly without requiring file upload "
 "in purchase orders."
+msgstr ""
+
+#. module: purchase_ux
+#. odoo-python
+#: code:addons/purchase_ux/models/purchase_order.py:0
+msgid "You don't have access to the vendor bills of this order."
 msgstr ""
 
 #. module: purchase_ux
