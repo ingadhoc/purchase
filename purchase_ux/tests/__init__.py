@@ -6,3 +6,4 @@
 from . import test_create_bill
 from . import test_purchase_matching
 from . import test_purchase_order
+from . import test_supplier_cost_bill
