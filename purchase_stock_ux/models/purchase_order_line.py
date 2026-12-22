@@ -344,8 +344,6 @@ class PurchaseOrderLine(models.Model):
     def _compute_price_unit_and_date_planned_and_name(self):
         # Esto lo hacemos por un caso raro de cancelacion de remanentes,
         # Odoo cambia el price_unit del move antes de commitear a 0 la qty y hace que cree contraentregas
-        all_lines = self
-        for line in all_lines:
-            if not line.product_qty:
-                all_lines -= line
-        super(PurchaseOrderLine, all_lines)._compute_price_unit_and_date_planned_and_name()
+        # A product line without date is a new one (e.g. added from a receipt) and still needs its values.
+        skipped_lines = self.filtered(lambda x: not x.product_qty and (x.date_planned or not x.product_id))
+        super(PurchaseOrderLine, self - skipped_lines)._compute_price_unit_and_date_planned_and_name()
