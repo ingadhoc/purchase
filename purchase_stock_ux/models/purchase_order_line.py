@@ -64,7 +64,10 @@ class PurchaseOrderLine(models.Model):
         confirmed = vals.pop("confirm_vendor_return", False)
         # not skipped with cancel_from_order: purchase.order.write sets it on every write of the order
         if "product_qty" in vals and not confirmed:
-            lines = self.filtered(lambda line: line._creates_vendor_return(vals["product_qty"]))
+            new_qty = vals["product_qty"]
+            lines = self.filtered(
+                lambda line: line.uom_id.compare(line.product_qty, new_qty) and line._creates_vendor_return(new_qty)
+            )
             if lines:
                 raise UserError(
                     _(

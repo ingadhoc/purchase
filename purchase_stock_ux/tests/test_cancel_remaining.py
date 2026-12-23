@@ -763,3 +763,22 @@ class TestCancelRemaining(PurchaseTestCommon):
         self.assertEqual(line.product_qty, 0)
         to_vendor = po.picking_ids.filtered(lambda p: p.location_dest_id.usage == "supplier")
         self.assertTrue(to_vendor, "Odoo crea la devolución al proveedor, como en 20.")
+
+    def test_write_zero_on_a_line_already_at_zero(self):
+        """Repetir el 0 en una línea que ya está en 0 con algo recibido no devuelve nada: no da error."""
+        self.warehouse.reception_steps = "one_step"
+        po = self._confirm_po(self._product("CR zero again"), 10)
+        line = po.order_line
+        self._receive_full(po)
+        line.write({"product_qty": 0, "confirm_vendor_return": True})
+        self.assertEqual(line.qty_received, 10)
+        pickings = po.picking_ids
+
+        line.product_qty = 0
+        po.write({"order_line": [Command.update(line.id, {"product_qty": 0})]})
+        self.assertEqual(po.picking_ids, pickings)
+
+    def test_mobile_line_form_confirms_the_vendor_return(self):
+        """El form de la línea, el que se usa en el celular, también manda la confirmación."""
+        arch = etree.fromstring(self.env["purchase.order"].get_view(view_type="form")["arch"])
+        self.assertTrue(arch.xpath("//field[@name='order_line']/form//field[@name='confirm_vendor_return']"))
