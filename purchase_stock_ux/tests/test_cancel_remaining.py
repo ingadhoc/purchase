@@ -1,3 +1,4 @@
+from lxml import etree
 from odoo import Command
 from odoo.addons.purchase_stock.tests.common import PurchaseTestCommon
 from odoo.exceptions import UserError
@@ -558,6 +559,62 @@ class TestCancelRemaining(PurchaseTestCommon):
         self.assertEqual(return_picking.state, "done")
         self.assertEqual(line.qty_returned, 3)
         self.assertEqual(line.product_qty, 7)
+        backorder = return_picking.backorder_ids
+        self.assertEqual(backorder.move_ids.product_uom_qty, 2, "Lo que falta devolver sigue pendiente de devolver.")
+        self.assertEqual(len(po.picking_ids), 3, "Cerrar no crea recepciones ni devoluciones nuevas.")
+
+        # al enviar lo que faltaba se vuelve a preguntar
+        backorder.action_assign()
+        backorder.move_ids.quantity = 2
+        backorder.move_ids.picked = True
+        self._answer_return(backorder, close=True)
+        self.assertEqual(line.product_qty, 5)
+        self._assert_no_vendor_pending(line)
+
+    def test_return_close_skips_what_was_not_returned(self):
+        """Un producto que queda sin preparar en la devolución («Sin backorder») no se cierra."""
+        self.warehouse.reception_steps = "one_step"
+        product, other = self._product("CR returned"), self._product("CR not returned")
+        po = self.env["purchase.order"].create(
+            {
+                "partner_id": self.partner.id,
+                "picking_type_id": self.warehouse.in_type_id.id,
+                "order_line": [
+                    Command.create({"product_id": p.id, "product_qty": 10, "price_unit": 10.0})
+                    for p in (product, other)
+                ],
+            }
+        )
+        po.button_confirm()
+        self._receive_partial_at_input(po, 6)
+        return_picking = self._return(po, 2, validate=False)
+        return_picking.action_assign()
+        return_picking.move_ids.quantity = 2
+        return_picking.move_ids.picked = False
+        return_picking.move_ids.filtered(lambda m: m.product_id == product).picked = True
+
+        res = self._answer_return(return_picking, close=True)
+        self.assertEqual(res["res_model"], "stock.backorder.confirmation")
+        self.env[res["res_model"]].with_context(**res["context"]).create({}).process_cancel_backorder()
+
+        line = po.order_line.filtered(lambda line: line.product_id == product)
+        other_line = po.order_line - line
+        self.assertEqual(line.product_qty, 4)
+        self.assertEqual(other_line.product_qty, 10)
+        pending = other_line.move_ids.filtered(lambda m: m.state not in ("done", "cancel"))
+        self.assertEqual(pending.product_uom_qty, 4, "Lo que faltaba recibir del otro producto sigue pendiente.")
+
+    def test_qty_returned_follows_the_done_quantity(self):
+        """Corregir la cantidad de una devolución hecha actualiza lo devuelto."""
+        self.warehouse.reception_steps = "one_step"
+        po = self._confirm_po(self._product("CR returned qty"), 10)
+        line = po.order_line
+        self._receive_full(po)
+        return_picking = self._return(po, 3)
+        self.assertEqual(line.qty_returned, 3)
+        return_picking.action_toggle_is_locked()
+        return_picking.move_ids.quantity = 2
+        self.assertEqual(line.qty_returned, 2)
 
     def test_mass_cancel_skips_orders_with_open_returns(self):
         """La cancelación masiva saltea la compra con una devolución abierta y cancela las demás."""

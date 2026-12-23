@@ -33,29 +33,35 @@ class StockPicking(models.Model):
                 "type": "ir.actions.act_window",
                 "res_model": "purchase.return.close",
                 "view_mode": "form",
+                "views": [(False, "form")],
                 "target": "new",
                 "context": dict(self.env.context, default_picking_ids=self.ids),
             }
         return super()._pre_action_done_hook()
 
     def _action_done(self):
-        lines_by_picking = {}
-        if self.env.context.get("purchase_return_close"):
-            # a line still feeding a delivery to the customer (MTO) is never closed: its delivery would lose
-            # its origin
-            lines_by_picking = {
-                picking: picking._get_purchase_return_lines()._filter_not_feeding_deliveries() for picking in self
-            }
+        returns = self.filtered(lambda p: p._get_purchase_return_lines())
+        # a line still feeding a delivery to the customer (MTO) is never closed: its delivery would lose its origin
+        closable_lines = returns._get_purchase_return_lines()._filter_not_feeding_deliveries()
         res = super()._action_done()
-        lines = self.env["purchase.order.line"].union(*lines_by_picking.values())
-        lines = lines.filtered(lambda line: line.receipt_status in ("pending", "partial"))
-        # the backorder of the return being validated is not another open return. Whoever validates the
-        # return can close the purchase, as on sales (locked order or a stock-only user included)
-        lines.sudo().with_context(skip_open_return_ids=(self | self.backorder_ids).ids).button_cancel_remaining()
-        for picking, picking_lines in lines_by_picking.items():
-            if picking_lines & lines:
-                picking.purchase_return_closed = True
+        returns = returns.filtered(lambda p: p.state == "done")
+        if self.env.context.get("purchase_return_close"):
+            lines = (returns._get_done_purchase_return_lines() & closable_lines).filtered(
+                lambda line: line.receipt_status in ("pending", "partial")
+            )
+            # the backorder of the return being validated is not another open return. Whoever validates the
+            # return can close the purchase, as on sales (locked order or a stock-only user included)
+            lines.sudo().with_context(skip_open_return_ids=(self | self.backorder_ids).ids).button_cancel_remaining()
+            for picking in returns:
+                if picking._get_done_purchase_return_lines() & lines:
+                    picking.purchase_return_closed = True
         return res
+
+    def _get_done_purchase_return_lines(self):
+        lines = self.move_ids.filtered(
+            lambda m: m.state == "done" and m.to_refund and m.purchase_line_id and m._is_purchase_return()
+        ).purchase_line_id
+        return lines.filtered(lambda line: not line._is_kit())
 
     def action_exchange(self):
         if self.purchase_return_closed:

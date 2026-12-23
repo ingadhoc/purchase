@@ -338,7 +338,7 @@ class PurchaseOrderLine(models.Model):
             return {"warning": warning_mess}
         return {}
 
-    @api.depends("order_id.state", "move_ids.state", "move_ids.to_refund")
+    @api.depends("order_id.state", "move_ids.state", "move_ids.to_refund", "move_ids.quantity", "move_ids.uom_id")
     def _compute_qty_returned(self):
         for line in self:
             qty = 0.0
