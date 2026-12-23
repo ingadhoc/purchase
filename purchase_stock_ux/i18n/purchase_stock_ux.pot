@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0+e\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 15:29+0000\n"
-"PO-Revision-Date: 2026-10-29 15:29+0000\n"
+"POT-Creation-Date: 2026-12-23 16:50+0000\n"
+"PO-Revision-Date: 2026-12-23 16:50+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -20,6 +20,14 @@ msgstr ""
 msgid ""
 "'Do you want to cancel remaining quantities to receive for these orders? "
 "This can´t be undone'"
+msgstr ""
+
+#. module: purchase_stock_ux
+#: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_return_close_form
+msgid ""
+"), which would be left without its origin. Keep it pending, and once the "
+"sale is delivered or its remaining quantity cancelled, cancel the remaining "
+"quantity of the purchase."
 msgstr ""
 
 #. module: purchase_stock_ux
@@ -54,7 +62,8 @@ msgid ""
 "\n"
 "#. Add receipt status on purchase lines\n"
 "#. Add button on purchase lines to allow cancelling of remaining qty to be received\n"
-"#. Add returned quantity when products are returned to the vendor. The returned quantity is not billed.\n"
+"#. Add returned quantity when products are returned to the vendor.\n"
+"#. When a vendor return is validated, ask whether the purchase is closed or stays pending. To receive the products again, use the Exchange button of the return; it is also noted in the return and in the purchase.\n"
 "#. Warn when the ordered quantity of a confirmed line is decreased, suggesting to cancel the remaining quantity.\n"
 "\n"
 "On incoming pickings:\n"
@@ -132,7 +141,25 @@ msgid ""
 msgstr ""
 
 #. module: purchase_stock_ux
+#: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_return_close_form
+msgid ""
+"<strong>Close the purchase</strong>: we keep what is left. The ordered "
+"quantity is set to the received quantity, so the returned products are not "
+"billed (or a vendor credit note is pending if they were), and anything still"
+" to receive is cancelled."
+msgstr ""
+
+#. module: purchase_stock_ux
+#: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_return_close_form
+msgid ""
+"<strong>Keep pending</strong>: the purchase stays open for the returned "
+"products. To receive them again, use the <strong>Exchange</strong> button of"
+" this return."
+msgstr ""
+
+#. module: purchase_stock_ux
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_order_cancel_remaining_form
+#: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_return_close_form
 msgid "Cancel"
 msgstr ""
 
@@ -160,6 +187,16 @@ msgid ""
 msgstr ""
 
 #. module: purchase_stock_ux
+#: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_return_close_form
+msgid "Close the purchase"
+msgstr ""
+
+#. module: purchase_stock_ux
+#: model:ir.model,name:purchase_stock_ux.model_purchase_return_close
+msgid "Close the purchase on a vendor return"
+msgstr ""
+
+#. module: purchase_stock_ux
 #: model:ir.model,name:purchase_stock_ux.model_res_config_settings
 msgid "Config Settings"
 msgstr ""
@@ -167,6 +204,11 @@ msgstr ""
 #. module: purchase_stock_ux
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_order_cancel_remaining_form
 msgid "Confirm"
+msgstr ""
+
+#. module: purchase_stock_ux
+#: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order_line__confirm_vendor_return
+msgid "Confirm Vendor Return"
 msgstr ""
 
 #. module: purchase_stock_ux
@@ -183,11 +225,13 @@ msgstr ""
 
 #. module: purchase_stock_ux
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order_cancel_remaining__create_uid
+#: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_return_close__create_uid
 msgid "Created by"
 msgstr ""
 
 #. module: purchase_stock_ux
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order_cancel_remaining__create_date
+#: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_return_close__create_date
 msgid "Created on"
 msgstr ""
 
@@ -195,10 +239,17 @@ msgstr ""
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order__display_name
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order_cancel_remaining__display_name
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order_line__display_name
+#: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_return_close__display_name
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_res_config_settings__display_name
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_stock_move__display_name
+#: model:ir.model.fields,field_description:purchase_stock_ux.field_stock_picking__display_name
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_stock_rule__display_name
 msgid "Display Name"
+msgstr ""
+
+#. module: purchase_stock_ux
+#: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_return_close__feeding_delivery_names
+msgid "Feeding Delivery Names"
 msgstr ""
 
 #. module: purchase_stock_ux
@@ -216,19 +267,28 @@ msgstr ""
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order__id
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order_cancel_remaining__id
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order_line__id
+#: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_return_close__id
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_res_config_settings__id
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_stock_move__id
+#: model:ir.model.fields,field_description:purchase_stock_ux.field_stock_picking__id
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_stock_rule__id
 msgid "ID"
 msgstr ""
 
 #. module: purchase_stock_ux
+#: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_return_close_form
+msgid "Keep pending"
+msgstr ""
+
+#. module: purchase_stock_ux
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order_cancel_remaining__write_uid
+#: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_return_close__write_uid
 msgid "Last Updated by"
 msgstr ""
 
 #. module: purchase_stock_ux
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order_cancel_remaining__write_date
+#: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_return_close__write_date
 msgid "Last Updated on"
 msgstr ""
 
@@ -285,12 +345,18 @@ msgid "Partially Received"
 msgstr ""
 
 #. module: purchase_stock_ux
+#: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_return_close__picking_ids
+msgid "Picking"
+msgstr ""
+
+#. module: purchase_stock_ux
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_res_config_settings__propagate_uom
 msgid "Propagate unit of measure"
 msgstr ""
 
 #. module: purchase_stock_ux
 #: model:ir.model,name:purchase_stock_ux.model_purchase_order
+#: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_return_close__purchase_order_ids
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_stock_move__purchase_id
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.view_move_form
 msgid "Purchase Order"
@@ -305,6 +371,11 @@ msgstr ""
 #: model:ir.model,name:purchase_stock_ux.model_purchase_order_line
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order_cancel_remaining__purchase_order_line_ids
 msgid "Purchase Order Line"
+msgstr ""
+
+#. module: purchase_stock_ux
+#: model:ir.model.fields,field_description:purchase_stock_ux.field_stock_picking__purchase_return_closed
+msgid "Purchase Return Closed"
 msgstr ""
 
 #. module: purchase_stock_ux
@@ -345,6 +416,12 @@ msgid "Received"
 msgstr ""
 
 #. module: purchase_stock_ux
+#. odoo-python
+#: code:addons/purchase_stock_ux/models/purchase_order_line.py:0
+msgid "Return to the vendor"
+msgstr ""
+
+#. module: purchase_stock_ux
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order_line__qty_returned
 msgid "Returned"
 msgstr ""
@@ -352,6 +429,20 @@ msgstr ""
 #. module: purchase_stock_ux
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_order_form
 msgid "Returned Quantity"
+msgstr ""
+
+#. module: purchase_stock_ux
+#: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_return_close__sale_order_names
+msgid "Sale Order Names"
+msgstr ""
+
+#. module: purchase_stock_ux
+#. odoo-python
+#: code:addons/purchase_stock_ux/models/purchase_order_line.py:0
+msgid ""
+"Setting a received line to 0 makes Odoo return the received products to the "
+"vendor (%(products)s). To return products, use Return on the receipt; to "
+"lower the line on purpose, do it from the purchase order screen."
 msgstr ""
 
 #. module: purchase_stock_ux
@@ -368,9 +459,74 @@ msgstr ""
 #. odoo-python
 #: code:addons/purchase_stock_ux/models/purchase_order_line.py:0
 msgid ""
+"The line goes to 0 with %(qty)s %(uom)s already received: when saving, Odoo "
+"creates a return to the vendor for them. If that is not what you want, "
+"discard the change. To close the purchase without returning anything, use "
+"Cancel remaining."
+msgstr ""
+
+#. module: purchase_stock_ux
+#: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_return_close_form
+msgid "The products come from the customer, so the same applies to the sale:"
+msgstr ""
+
+#. module: purchase_stock_ux
+#. odoo-python
+#: code:addons/purchase_stock_ux/models/stock_picking.py:0
+msgid ""
+"The products of the return %s stay pending. To receive them again, use the "
+"Exchange button of that return."
+msgstr ""
+
+#. module: purchase_stock_ux
+#: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_return_close_form
+msgid ""
+"The purchase cannot be closed now: it was bought for a customer delivery "
+"still open ("
+msgstr ""
+
+#. module: purchase_stock_ux
+#. odoo-python
+#: code:addons/purchase_stock_ux/models/purchase_order_line.py:0
+msgid ""
+"The purchase cannot be closed while these other returns are open: %s. "
+"Validate or cancel them first, or choose Keep pending."
+msgstr ""
+
+#. module: purchase_stock_ux
+#. odoo-python
+#: code:addons/purchase_stock_ux/models/stock_picking.py:0
+msgid ""
+"The purchase stays open for the returned products. To receive them again, "
+"use the Exchange button of this return."
+msgstr ""
+
+#. module: purchase_stock_ux
+#: model:ir.model.fields,help:purchase_stock_ux.field_stock_picking__purchase_return_closed
+msgid "The purchase was closed when validating this vendor return."
+msgstr ""
+
+#. module: purchase_stock_ux
+#. odoo-python
+#: code:addons/purchase_stock_ux/models/purchase_order_line.py:0
+msgid ""
 "The subcontractor already recorded production on %(productions)s. Receive "
 "what was produced or cancel that manufacturing order before cancelling the "
 "remaining quantity."
+msgstr ""
+
+#. module: purchase_stock_ux
+#. odoo-python
+#: code:addons/purchase_stock_ux/wizards/purchase_order_cancel_remaining.py:0
+msgid "These orders have open returns and were not cancelled: %s"
+msgstr ""
+
+#. module: purchase_stock_ux
+#. odoo-python
+#: code:addons/purchase_stock_ux/models/stock_picking.py:0
+msgid ""
+"This return closed the purchase, so we keep what is left. To receive the "
+"products again, increase the quantity on the purchase order."
 msgstr ""
 
 #. module: purchase_stock_ux
@@ -386,10 +542,29 @@ msgid "To Receive"
 msgstr ""
 
 #. module: purchase_stock_ux
+#: model:ir.model,name:purchase_stock_ux.model_stock_picking
+msgid "Transfer"
+msgstr ""
+
+#. module: purchase_stock_ux
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.res_config_settings_view_form
 msgid ""
 "Use the same unit of measure in picking as the one selected in the purchase "
 "order (instead of the default unit of measure of the product)."
+msgstr ""
+
+#. module: purchase_stock_ux
+#. odoo-python
+#: code:addons/purchase_stock_ux/models/purchase_order_line.py:0
+msgid ""
+"Validate or cancel these returns before cancelling the remaining quantity: "
+"%s"
+msgstr ""
+
+#. module: purchase_stock_ux
+#. odoo-python
+#: code:addons/purchase_stock_ux/models/stock_picking.py:0
+msgid "Vendor return"
 msgstr ""
 
 #. module: purchase_stock_ux
@@ -399,23 +574,12 @@ msgid "Vouchers"
 msgstr ""
 
 #. module: purchase_stock_ux
+#: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_return_close_form
+msgid "Will the vendor deliver the returned products again?"
+msgstr ""
+
+#. module: purchase_stock_ux
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order__with_returns
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.view_purchase_order_filter
 msgid "With Returns"
-msgstr ""
-
-#. module: purchase_stock_ux
-#. odoo-python
-#: code:addons/purchase_stock_ux/models/purchase_order_line.py:0
-msgid ""
-"You can not cancel remianing qty to receive because there are more product "
-"invoiced than the received. You should correct invoice or ask for a refund"
-msgstr ""
-
-#. module: purchase_stock_ux
-#. odoo-python
-#: code:addons/purchase_stock_ux/models/purchase_order_line.py:0
-msgid ""
-"¡Está reduciendo la cantidad pedida! Recomendamos usar el botón para "
-"cancelar remanente y luego setear la cantidad deseada."
 msgstr ""

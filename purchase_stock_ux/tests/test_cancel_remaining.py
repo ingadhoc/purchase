@@ -1,6 +1,8 @@
+from lxml import etree
 from odoo import Command
 from odoo.addons.purchase_stock.tests.common import PurchaseTestCommon
 from odoo.exceptions import UserError
+from odoo.tests import Form
 
 
 class TestCancelRemaining(PurchaseTestCommon):
@@ -66,7 +68,7 @@ class TestCancelRemaining(PurchaseTestCommon):
         for move in picking.move_ids.filtered(lambda m: m.state not in ("done", "cancel")):
             move.quantity = move.product_uom_qty if qty is None else qty
             move.picked = True
-        res = picking.button_validate()
+        res = picking.with_context(purchase_return_close=False).button_validate()
         if isinstance(res, dict) and res.get("res_model") == "stock.backorder.confirmation":
             wizard = self.env[res["res_model"]].with_context(**res["context"]).create({})
             wizard.process() if backorder else wizard.process_cancel_backorder()
@@ -117,7 +119,7 @@ class TestCancelRemaining(PurchaseTestCommon):
             and not m._is_exchange_receipt()
         )
         self.assertFalse(out_to_vendor, "quedó una contra-entrega (OUT) al proveedor tras cancelar remanente")
-        self.assertAlmostEqual(line.product_qty, line.qty_received + line.qty_returned)
+        self.assertAlmostEqual(line.product_qty, line.qty_received + line._get_pending_exchange_qty())
 
     # -------------------------------------------------------------------- tests
     def test_partial_receipt_cancel_remaining(self):
@@ -150,8 +152,8 @@ class TestCancelRemaining(PurchaseTestCommon):
                 self._assert_no_vendor_pending(line)
 
     def test_open_return_not_cancelled(self):
-        """Una devolución al proveedor ABIERTA (sin validar) no es parte del remanente y NO debe
-        cancelarse al cancelar remanente (arista reportada en base cummotors: cancelaba todo)."""
+        """Con una devolución al proveedor abierta (sin validar), cancelar remanente pide validarla o
+        cancelarla primero y no toca nada; una devolución sin reembolso no bloquea y no se cancela."""
         for to_refund in (True, False):
             with self.subTest(to_refund=to_refund):
                 self.warehouse.reception_steps = "one_step"
@@ -161,16 +163,16 @@ class TestCancelRemaining(PurchaseTestCommon):
                 self._receive_partial_at_input(po, 6)  # deja backorder de 4 = remanente a cancelar
                 open_return = self._return(po, 2, to_refund=to_refund, validate=False)
                 self.assertNotIn(open_return.state, ("done", "cancel"))
+                if to_refund:
+                    with self.assertRaises(UserError):
+                        line.button_cancel_remaining()
+                    self.assertEqual(line.product_qty, 10)
+                    continue
                 line.button_cancel_remaining()
                 open_return.invalidate_recordset()
                 self.assertNotEqual(
                     open_return.state, "cancel", "cancelar remanente canceló una devolución abierta en curso"
                 )
-                self.assertTrue(
-                    open_return.move_ids.filtered(lambda m: m.state != "cancel"),
-                    "el move de la devolución abierta quedó cancelado",
-                )
-                # el remanente forward del proveedor (backorder de 4) sí debe cancelarse
                 forward_pending = self._chain(line).filtered(
                     lambda m: m.state not in ("done", "cancel")
                     and m.location_id.usage == "supplier"
@@ -361,7 +363,7 @@ class TestCancelRemaining(PurchaseTestCommon):
         self.assertTrue(po.locked)
 
     def test_cancel_remaining_more_invoiced_than_received(self):
-        """With more billed than received, cancel remaining stops."""
+        """With more billed than received, cancel remaining lowers the line and leaves the vendor credit note pending."""
         self.warehouse.reception_steps = "one_step"
         product = self._product("CR invoiced")
         product.purchase_method = "purchase"
@@ -372,9 +374,9 @@ class TestCancelRemaining(PurchaseTestCommon):
         bill.invoice_date = bill.date
         bill.action_post()
         self.assertEqual(line.qty_invoiced, 6)
-        with self.assertRaises(UserError):
-            line.button_cancel_remaining()
-        self.assertEqual(line.product_qty, 6)
+        line.button_cancel_remaining()
+        self.assertEqual(line.product_qty, 2)
+        self.assertEqual(line.qty_to_invoice, -4)
 
     def test_exchange_receipt_counted_and_not_cancelled(self):
         """Odoo 20 exchange: the return lowers the received quantity and the replacement raises it
@@ -485,3 +487,328 @@ class TestCancelRemaining(PurchaseTestCommon):
 
         self.assertEqual(line.product_qty, 0)
         self.assertEqual(po.picking_ids, receipts, "a new receipt was created")
+
+    # ------------------------------------------------- question on a vendor return
+    def _answer_return(self, return_picking, close):
+        """Validate a vendor return as the user does and answer the question; returns the next action."""
+        res = return_picking.button_validate()
+        self.assertEqual(res["res_model"], "purchase.return.close")
+        wizard = self.env["purchase.return.close"].with_context(**res["context"]).create({})
+        return wizard.action_close() if close else wizard.action_keep()
+
+    def test_return_close_and_keep(self):
+        """Al validar una devolución al proveedor: Cerrar deja la compra en lo recibido, Dejar pendiente no la toca."""
+        self.warehouse.reception_steps = "one_step"
+        for close in (True, False):
+            with self.subTest(close=close):
+                product = self._product("CR question %s" % close)
+                po = self._confirm_po(product, 10)
+                line = po.order_line
+                self._receive_full(po)
+                self._answer_return(self._return(po, 3, validate=False), close)
+                self.assertEqual(line.qty_received, 7)
+                self.assertEqual(line.qty_returned, 3)
+                self.assertEqual(line.product_qty, 7 if close else 10)
+                self.assertEqual(line.receipt_status, "full" if close else "partial")
+
+    def test_return_close_only_takes_returned_products(self):
+        """Cerrar desde la devolución de un producto no toca lo pendiente de los otros productos."""
+        self.warehouse.reception_steps = "one_step"
+        product, other = self._product("CR close A"), self._product("CR close B")
+        po = self.env["purchase.order"].create(
+            {
+                "partner_id": self.partner.id,
+                "picking_type_id": self.warehouse.in_type_id.id,
+                "order_line": [
+                    Command.create({"product_id": p.id, "product_qty": 10, "price_unit": 10.0})
+                    for p in (product, other)
+                ],
+            }
+        )
+        po.button_confirm()
+        self._receive_partial_at_input(po, 6)
+        receipt = po.picking_ids.filtered(lambda p: p.state == "done")
+        return_picking = self.env["stock.picking"].browse(receipt.action_return()["res_id"])
+        return_picking.move_ids.filtered(lambda m: m.product_id == product).product_uom_qty = 2
+        return_picking.action_confirm()
+
+        res = self._answer_return(return_picking, close=True)
+        if isinstance(res, dict) and res.get("res_model") == "stock.zero.demand.confirmation":
+            self.env[res["res_model"]].with_context(**res["context"]).create({}).action_confirm()
+
+        line = po.order_line.filtered(lambda line: line.product_id == product)
+        self.assertEqual(line.product_qty, 4)
+        self.assertEqual((po.order_line - line).product_qty, 10, "El producto que no se devolvió sigue pendiente.")
+
+    def test_return_close_with_return_backorder(self):
+        """Cerrar con una devolución validada en parte (crea backorder) no se frena por ese backorder."""
+        self.warehouse.reception_steps = "one_step"
+        product = self._product("CR close backorder")
+        po = self._confirm_po(product, 10)
+        line = po.order_line
+        self._receive_full(po)
+        return_picking = self._return(po, 5, validate=False)
+        return_picking.action_assign()
+        return_picking.move_ids.quantity = 3
+        return_picking.move_ids.picked = True
+
+        res = self._answer_return(return_picking, close=True)
+        self.assertEqual(res["res_model"], "stock.backorder.confirmation")
+        self.env[res["res_model"]].with_context(**res["context"]).create({}).process()
+
+        self.assertEqual(return_picking.state, "done")
+        self.assertEqual(line.qty_returned, 3)
+        self.assertEqual(line.product_qty, 7)
+        backorder = return_picking.backorder_ids
+        self.assertEqual(backorder.move_ids.product_uom_qty, 2, "Lo que falta devolver sigue pendiente de devolver.")
+        self.assertEqual(len(po.picking_ids), 3, "Cerrar no crea recepciones ni devoluciones nuevas.")
+
+        # al enviar lo que faltaba se vuelve a preguntar
+        backorder.action_assign()
+        backorder.move_ids.quantity = 2
+        backorder.move_ids.picked = True
+        self._answer_return(backorder, close=True)
+        self.assertEqual(line.product_qty, 5)
+        self._assert_no_vendor_pending(line)
+
+    def test_return_close_skips_what_was_not_returned(self):
+        """Un producto que queda sin preparar en la devolución («Sin backorder») no se cierra."""
+        self.warehouse.reception_steps = "one_step"
+        product, other = self._product("CR returned"), self._product("CR not returned")
+        po = self.env["purchase.order"].create(
+            {
+                "partner_id": self.partner.id,
+                "picking_type_id": self.warehouse.in_type_id.id,
+                "order_line": [
+                    Command.create({"product_id": p.id, "product_qty": 10, "price_unit": 10.0})
+                    for p in (product, other)
+                ],
+            }
+        )
+        po.button_confirm()
+        self._receive_partial_at_input(po, 6)
+        return_picking = self._return(po, 2, validate=False)
+        return_picking.action_assign()
+        return_picking.move_ids.quantity = 2
+        return_picking.move_ids.picked = False
+        return_picking.move_ids.filtered(lambda m: m.product_id == product).picked = True
+
+        res = self._answer_return(return_picking, close=True)
+        self.assertEqual(res["res_model"], "stock.backorder.confirmation")
+        self.env[res["res_model"]].with_context(**res["context"]).create({}).process_cancel_backorder()
+
+        line = po.order_line.filtered(lambda line: line.product_id == product)
+        other_line = po.order_line - line
+        self.assertEqual(line.product_qty, 4)
+        self.assertEqual(other_line.product_qty, 10)
+        pending = other_line.move_ids.filtered(lambda m: m.state not in ("done", "cancel"))
+        self.assertEqual(pending.product_uom_qty, 4, "Lo que faltaba recibir del otro producto sigue pendiente.")
+
+    def test_keep_pending_explains_the_exchange(self):
+        """Dejar pendiente deja escrito en la devolución y en la compra que se vuelve a recibir con Cambio."""
+        self.warehouse.reception_steps = "one_step"
+        user = self.env["res.users"].create(
+            {
+                "name": "CR keep user",
+                "login": "cr_keep_user",
+                "group_ids": [Command.set([self.env.ref("stock.group_stock_user").id])],
+            }
+        )
+        po = self._confirm_po(self._product("CR keep note"), 10)
+        self._receive_full(po)
+        return_picking = self._return(po, 3, validate=False)
+        pickings = po.picking_ids
+
+        self._answer_return(return_picking.with_user(user), close=False)
+
+        self.assertEqual(po.picking_ids, pickings)
+        self.assertIn("Exchange", return_picking.message_ids[0].body)
+        po_message = po.message_ids.filtered(lambda m: "Exchange" in (m.body or ""))
+        self.assertEqual(len(po_message), 1)
+        self.assertIn(f'data-oe-id="{return_picking.id}"', po_message.body)
+        self.assertTrue(po_message.subtype_id.internal)
+
+        # el botón que nombra el mensaje está disponible y completa la compra
+        self.assertFalse(return_picking.show_return)
+        self._validate(self.env["stock.picking"].browse(return_picking.action_exchange()["res_id"]))
+        self.assertEqual(po.order_line.qty_received, 10)
+        self.assertEqual(po.order_line.receipt_status, "full")
+
+    def test_qty_returned_follows_the_done_quantity(self):
+        """Corregir la cantidad de una devolución hecha actualiza lo devuelto."""
+        self.warehouse.reception_steps = "one_step"
+        po = self._confirm_po(self._product("CR returned qty"), 10)
+        line = po.order_line
+        self._receive_full(po)
+        return_picking = self._return(po, 3)
+        self.assertEqual(line.qty_returned, 3)
+        return_picking.action_toggle_is_locked()
+        return_picking.move_ids.quantity = 2
+        self.assertEqual(line.qty_returned, 2)
+
+    def test_mass_cancel_skips_orders_with_open_returns(self):
+        """La cancelación masiva saltea la compra con una devolución abierta y cancela las demás."""
+        self.warehouse.reception_steps = "one_step"
+        po_open = self._confirm_po(self._product("CR mass open"), 10)
+        po_ok = self._confirm_po(self._product("CR mass ok"), 10)
+        for po in (po_open, po_ok):
+            self._receive_partial_at_input(po, 6)
+        self._return(po_open, 2, validate=False)
+
+        wizard = self.env["purchase.order.cancel.remaining"].with_context(active_ids=(po_open | po_ok).ids).create({})
+        res = wizard.action_confirm()
+
+        self.assertEqual(res["tag"], "display_notification")
+        self.assertIn(po_open.name, res["params"]["message"])
+        self.assertEqual(po_open.order_line.product_qty, 10)
+        self.assertEqual(po_ok.order_line.product_qty, 6)
+
+    def test_return_close_by_stock_user_on_locked_order(self):
+        """Cerrar desde la devolución funciona para un usuario solo de Inventario y con la compra bloqueada."""
+        self.warehouse.reception_steps = "one_step"
+        user = self.env["res.users"].create(
+            {
+                "name": "CR stock user",
+                "login": "cr_stock_user",
+                "group_ids": [Command.set([self.env.ref("stock.group_stock_user").id])],
+            }
+        )
+        po = self._confirm_po(self._product("CR stock user"), 10)
+        line = po.order_line
+        self._receive_full(po)
+        return_picking = self._return(po, 3, validate=False)
+        po.button_lock()
+
+        self._answer_return(return_picking.with_user(user), close=True)
+
+        self.assertEqual(return_picking.state, "done")
+        self.assertEqual(line.product_qty, 7)
+
+    def test_no_exchange_after_closing(self):
+        """Una devolución que cerró la compra no ofrece Cambio: recibiría más de lo pedido."""
+        self.warehouse.reception_steps = "one_step"
+        po = self._confirm_po(self._product("CR no exchange"), 10)
+        self._receive_full(po)
+        return_picking = self._return(po, 3, validate=False)
+        self._answer_return(return_picking, close=True)
+
+        self.assertTrue(return_picking.purchase_return_closed)
+        with self.assertRaises(UserError):
+            return_picking.action_exchange()
+
+    def test_dropship_return_asks_once(self):
+        """Dropship: la devolución del cliente al proveedor pregunta una sola vez y cierra venta y compra."""
+        if "stock_dropshipping" not in self.env["ir.module.module"]._installed() or "sale.return.close" not in self.env:
+            self.skipTest("stock_dropshipping or sale_stock_ux is not installed")
+        product = self._product("CR dropship")
+        product.route_ids = [Command.link(self.env.ref("stock_dropshipping.route_drop_shipping").id)]
+        product.seller_ids = [Command.create({"partner_id": self.partner.id, "price": 10.0})]
+        sale_vals = {
+            "partner_id": self.env["res.partner"].create({"name": "CR dropship customer"}).id,
+            "order_line": [Command.create({"product_id": product.id, "product_uom_qty": 10})],
+        }
+        if "ignore_exception" in self.env["sale.order"]._fields:
+            sale_vals["ignore_exception"] = True
+        sale = self.env["sale.order"].create(sale_vals)
+        sale.action_confirm()
+        po = self.env["purchase.order.line"].search([("product_id", "=", product.id)]).order_id
+        po.button_confirm()
+        self._validate(po.picking_ids)
+        return_picking = self.env["stock.picking"].browse(po.picking_ids.action_return()["res_id"])
+        return_picking.move_ids.product_uom_qty = 3
+        return_picking.action_confirm()
+
+        res = return_picking.button_validate()
+        wizard = self.env[res["res_model"]].with_context(**res["context"]).create({})
+        res = wizard.action_close()
+
+        self.assertNotIn(isinstance(res, dict) and res.get("res_model"), ("sale.return.close", "purchase.return.close"))
+        self.assertEqual(return_picking.state, "done")
+        self.assertEqual(po.order_line.product_qty, 7)
+        self.assertEqual(sale.order_line.product_uom_qty, 7)
+
+    def _mto_purchase(self, name):
+        """Compra generada por una venta (MTO), recibida y con la entrega al cliente abierta."""
+        self.warehouse.reception_steps = "one_step"
+        self.warehouse.delivery_steps = "ship_only"
+        mto_route = self.warehouse.mto_pull_id.route_id
+        mto_route.active = True
+        mto_route.product_selectable = True
+        buy_route = self.warehouse.buy_pull_id.route_id
+        buy_route.product_selectable = True
+        product = self._product(name)
+        product.route_ids = [Command.link(mto_route.id), Command.link(buy_route.id)]
+        product.seller_ids = [Command.create({"partner_id": self.partner.id, "price": 10.0})]
+        sale_vals = {
+            "partner_id": self.env["res.partner"].create({"name": "CR MTO customer"}).id,
+            "order_line": [Command.create({"product_id": product.id, "product_uom_qty": 10})],
+        }
+        if "ignore_exception" in self.env["sale.order"]._fields:
+            sale_vals["ignore_exception"] = True
+        sale = self.env["sale.order"].create(sale_vals)
+        sale.action_confirm()
+        po = self.env["purchase.order.line"].search([("product_id", "=", product.id)]).order_id
+        po.button_confirm()
+        self._receive_partial_at_input(po, 6)
+        return sale, po
+
+    def test_mto_return_does_not_offer_close(self):
+        """MTO: si la compra todavía alimenta una entrega abierta, Cerrar no se ofrece ni se aplica."""
+        if "sale_line_id" not in self.env["stock.move"]._fields:
+            self.skipTest("sale_stock is not installed")
+        sale, po = self._mto_purchase("CR MTO no close")
+        line = po.order_line
+        # the received goods are reserved for the customer delivery, as when it is done by hand
+        sale.picking_ids.do_unreserve()
+        return_picking = self._return(po, 2, validate=False)
+        return_picking.action_assign()
+        return_picking.move_ids.quantity = 2
+        return_picking.move_ids.picked = True
+
+        res = return_picking.button_validate()
+        wizard = self.env["purchase.return.close"].with_context(**res["context"]).create({})
+        self.assertIn(sale.picking_ids.name, wizard.feeding_delivery_names)
+
+        wizard.action_close()
+        self.assertEqual(return_picking.state, "done")
+        self.assertEqual(line.product_qty, 10, "La compra queda pendiente: la entrega al cliente sigue abierta.")
+        self.assertFalse(return_picking.purchase_return_closed)
+
+    def test_lower_received_line_to_zero(self):
+        """Bajar a 0 una línea recibida crea una devolución al proveedor: solo desde la pantalla, avisando."""
+        self.warehouse.reception_steps = "one_step"
+        po = self._confirm_po(self._product("CR lower to zero"), 10)
+        line = po.order_line
+        self._receive_full(po)
+
+        with self.assertRaises(UserError):
+            line.product_qty = 0
+        with self.assertRaises(UserError):
+            po.write({"order_line": [Command.update(line.id, {"product_qty": 0})]})
+
+        # the screen shows the warning and lets it go on
+        with self.assertLogs("odoo.tests.form.onchange", "WARNING"), Form(po) as po_form:
+            with po_form.order_line.edit(0) as line_form:
+                line_form.product_qty = 0
+        self.assertEqual(line.product_qty, 0)
+        to_vendor = po.picking_ids.filtered(lambda p: p.location_dest_id.usage == "supplier")
+        self.assertTrue(to_vendor, "Odoo crea la devolución al proveedor, como en 20.")
+
+    def test_write_zero_on_a_line_already_at_zero(self):
+        """Repetir el 0 en una línea que ya está en 0 con algo recibido no devuelve nada: no da error."""
+        self.warehouse.reception_steps = "one_step"
+        po = self._confirm_po(self._product("CR zero again"), 10)
+        line = po.order_line
+        self._receive_full(po)
+        line.write({"product_qty": 0, "confirm_vendor_return": True})
+        self.assertEqual(line.qty_received, 10)
+        pickings = po.picking_ids
+
+        line.product_qty = 0
+        po.write({"order_line": [Command.update(line.id, {"product_qty": 0})]})
+        self.assertEqual(po.picking_ids, pickings)
+
+    def test_mobile_line_form_confirms_the_vendor_return(self):
+        """El form de la línea, el que se usa en el celular, también manda la confirmación."""
+        arch = etree.fromstring(self.env["purchase.order"].get_view(view_type="form")["arch"])
+        self.assertTrue(arch.xpath("//field[@name='order_line']/form//field[@name='confirm_vendor_return']"))
