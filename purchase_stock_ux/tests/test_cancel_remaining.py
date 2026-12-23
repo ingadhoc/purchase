@@ -604,6 +604,36 @@ class TestCancelRemaining(PurchaseTestCommon):
         pending = other_line.move_ids.filtered(lambda m: m.state not in ("done", "cancel"))
         self.assertEqual(pending.product_uom_qty, 4, "Lo que faltaba recibir del otro producto sigue pendiente.")
 
+    def test_keep_pending_explains_the_exchange(self):
+        """Dejar pendiente deja escrito en la devolución y en la compra que se vuelve a recibir con Cambio."""
+        self.warehouse.reception_steps = "one_step"
+        user = self.env["res.users"].create(
+            {
+                "name": "CR keep user",
+                "login": "cr_keep_user",
+                "group_ids": [Command.set([self.env.ref("stock.group_stock_user").id])],
+            }
+        )
+        po = self._confirm_po(self._product("CR keep note"), 10)
+        self._receive_full(po)
+        return_picking = self._return(po, 3, validate=False)
+        pickings = po.picking_ids
+
+        self._answer_return(return_picking.with_user(user), close=False)
+
+        self.assertEqual(po.picking_ids, pickings)
+        self.assertIn("Exchange", return_picking.message_ids[0].body)
+        po_message = po.message_ids.filtered(lambda m: "Exchange" in (m.body or ""))
+        self.assertEqual(len(po_message), 1)
+        self.assertIn(f'data-oe-id="{return_picking.id}"', po_message.body)
+        self.assertTrue(po_message.subtype_id.internal)
+
+        # el botón que nombra el mensaje está disponible y completa la compra
+        self.assertFalse(return_picking.show_return)
+        self._validate(self.env["stock.picking"].browse(return_picking.action_exchange()["res_id"]))
+        self.assertEqual(po.order_line.qty_received, 10)
+        self.assertEqual(po.order_line.receipt_status, "full")
+
     def test_qty_returned_follows_the_done_quantity(self):
         """Corregir la cantidad de una devolución hecha actualiza lo devuelto."""
         self.warehouse.reception_steps = "one_step"

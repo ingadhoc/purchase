@@ -55,6 +55,8 @@ class StockPicking(models.Model):
             for picking in returns:
                 if picking._get_done_purchase_return_lines() & lines:
                     picking.purchase_return_closed = True
+        elif "purchase_return_close" in self.env.context:
+            returns._post_purchase_keep_pending_message()
         return res
 
     def _get_done_purchase_return_lines(self):
@@ -62,6 +64,30 @@ class StockPicking(models.Model):
             lambda m: m.state == "done" and m.to_refund and m.purchase_line_id and m._is_purchase_return()
         ).purchase_line_id
         return lines.filtered(lambda line: not line._is_kit())
+
+    def _post_purchase_keep_pending_message(self):
+        """Leave in the return and in the purchase how to receive again, as the question is not shown twice."""
+        for picking in self:
+            lines = picking._get_done_purchase_return_lines().filtered(
+                lambda line: line.receipt_status in ("pending", "partial")
+            )
+            if not lines:
+                continue
+            picking.message_post(
+                body=_(
+                    "The purchase stays open for the returned products. To receive them again, use the Exchange "
+                    "button of this return."
+                )
+            )
+            # the warehouse user may have no access to the purchase
+            for order in lines.sudo().order_id:
+                order.message_post(
+                    body=_(
+                        "The products of the return %s stay pending. To receive them again, use the Exchange "
+                        "button of that return.",
+                        picking._get_html_link(),
+                    )
+                )
 
     def action_exchange(self):
         if self.purchase_return_closed:

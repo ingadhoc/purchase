@@ -11,7 +11,7 @@
                 </p>
                 <ul>
                     <li><strong>Close the purchase</strong>: we keep what is left. The ordered quantity is set to the received quantity, so the returned products are not billed (or a vendor credit note is pending if they were), and anything still to receive is cancelled.</li>
-                    <li><strong>Keep pending</strong>: the vendor will deliver the returned products again. The purchase stays to receive and to bill for the ordered quantity.</li>
+                    <li><strong>Keep pending</strong>: the purchase stays open for the returned products. To receive them again, use the <strong>Exchange</strong> button of this return.</li>
                 </ul>
                 <field name="purchase_order_ids" widget="many2many_tags" readonly="1"/>
                 <p invisible="not sale_order_names">
