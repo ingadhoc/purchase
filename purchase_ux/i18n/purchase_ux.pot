@@ -235,6 +235,12 @@ msgid "Create Bill"
 msgstr ""
 
 #. module: purchase_ux
+#. odoo-python
+#: code:addons/purchase_ux/models/purchase_order_line.py:0
+msgid "Create Bills to Receive Entry"
+msgstr ""
+
+#. module: purchase_ux
 #: model:ir.model.fields,field_description:purchase_ux.field_purchase_change_currency__create_uid
 #: model:ir.model.fields,field_description:purchase_ux.field_purchase_order_line_add_to_invoice__create_uid
 msgid "Created by"
