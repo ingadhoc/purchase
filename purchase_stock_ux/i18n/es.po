@@ -130,7 +130,7 @@ msgstr "Forzar estado de entrega"
 #: model:ir.model.fields.selection,name:purchase_stock_ux.selection__purchase_order__force_delivered_status__full
 #: model:ir.model.fields.selection,name:purchase_stock_ux.selection__purchase_order_line__receipt_status__full
 msgid "Fully Received"
-msgstr ""
+msgstr "Recibido totalmente"
 
 #. module: purchase_stock_ux
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order__id
@@ -169,7 +169,7 @@ msgstr "Regla de inventario mínimo"
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_order_line_search
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.view_purchase_order_filter
 msgid "Not Received"
-msgstr ""
+msgstr "Sin recibir"
 
 #. module: purchase_stock_ux
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order_line__qty_on_voucher
@@ -214,7 +214,7 @@ msgstr "Alerta sobre disminunción de cantidades"
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_order_line_search
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.view_purchase_order_filter
 msgid "Partially Received"
-msgstr ""
+msgstr "Recibido parcialmente"
 
 #. module: purchase_stock_ux
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_res_config_settings__propagate_uom
@@ -242,7 +242,7 @@ msgstr "Línea de pedido de compra"
 #. module: purchase_stock_ux
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.view_purchase_order_filter
 msgid "Purchase orders that include lines partially received."
-msgstr ""
+msgstr "Órdenes de compra con alguna línea recibida parcialmente."
 
 #. module: purchase_stock_ux
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.view_purchase_order_filter
@@ -257,7 +257,7 @@ msgstr "Órdenes de compra con devoluciones facturables"
 #. module: purchase_stock_ux
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.view_purchase_order_filter
 msgid "Purchase orders with no lines received."
-msgstr ""
+msgstr "Órdenes de compra sin ninguna línea recibida."
 
 #. module: purchase_stock_ux
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order_line__receipt_status
@@ -269,7 +269,7 @@ msgstr "Estado de la recepción"
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.purchase_order_line_search
 #: model_terms:ir.ui.view,arch_db:purchase_stock_ux.view_purchase_order_filter
 msgid "Received"
-msgstr ""
+msgstr "Recibido"
 
 #. module: purchase_stock_ux
 #: model:ir.model.fields,field_description:purchase_stock_ux.field_purchase_order_line__qty_returned
