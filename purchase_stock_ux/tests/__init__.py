@@ -9,3 +9,4 @@ from . import test_stock_rule
 from . import test_cancel_remaining
 from . import test_exchange_qty_received
 from . import test_cancel_remaining_access
+from . import test_receipt_extra_product
