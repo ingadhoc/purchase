@@ -30,7 +30,7 @@ class TestExchangeQtyReceived(PurchaseTestCommon):
         for move in picking.move_ids.filtered(lambda m: m.state not in ("done", "cancel")):
             move.quantity = move.product_uom_qty
             move.picked = True
-        picking.button_validate()
+        picking.with_context(purchase_return_close=False).button_validate()
 
     def _received_and_invoiced_po(self, product, qty=10):
         po = self.env["purchase.order"].create(

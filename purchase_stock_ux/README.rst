@@ -28,6 +28,7 @@ On purchase lines:
 #. Add receipt status on purchase lines
 #. Add button on purchase lines to allow cancelling of remaining qty to be received
 #. Add returned quantity when products are returned to the vendor.
+#. When a vendor return is validated, ask whether the purchase is closed or stays pending. To receive the products again, use the Exchange button of the return; it is also noted in the return and in the purchase.
 #. Warn when the ordered quantity of a confirmed line is decreased, suggesting to cancel the remaining quantity.
 
 On incoming pickings:
