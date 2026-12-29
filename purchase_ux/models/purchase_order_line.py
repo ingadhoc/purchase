@@ -82,7 +82,7 @@ class PurchaseOrderLine(models.Model):
         # Defined in purchase_accountant (Enterprise), which loads before this module.
         # Its title is retranslated here: es_419 of Odoo reads as a receivable.
         action = super().action_open_accrual_wizard()
-        if self.env.context.get("accrual_type") == "bill_to_receive":
+        if self.env.context.get("accrual_type") == "bill_to_receive" and (self.env.lang or "").startswith("es"):
             action["name"] = self.env._("Create Bills to Receive Entry")
         return action
 
