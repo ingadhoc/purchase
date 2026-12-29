@@ -19,7 +19,7 @@
 ##############################################################################
 {
     "name": "Purchase UX",
-    "version": "20.0.1.2.0",
+    "version": "20.0.1.2.1",
     "category": "Purchases",
     "sequence": 14,
     "summary": "Purchase order improvements: currency change, price updates, invoice controls and menu enhancements",
@@ -55,6 +55,7 @@
             "purchase_ux/static/src/views/purchase_listview.xml",
         ],
     },
+    "post_init_hook": "post_init_hook",
     "installable": True,
     "auto_install": False,
     "application": False,
