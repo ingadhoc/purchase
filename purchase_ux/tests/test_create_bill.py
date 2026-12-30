@@ -2,10 +2,13 @@
 # For copyright and license notices, see __manifest__.py file in module root
 # directory
 ##############################################################################
+import runpy
+
 from odoo import Command
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.exceptions import UserError
 from odoo.tests import tagged
+from odoo.tools import file_path
 
 
 @tagged("post_install", "-at_install")
@@ -75,6 +78,50 @@ class TestCreateBill(AccountTestInvoicingCommon):
         line = self._product_lines(bill)
         self.assertEqual(line.purchase_line_id, po.order_line)
         self.assertEqual(line.quantity, 0.0)
+
+    def _create_three_digits_po(self):
+        self.env.ref("uom.decimal_product_uom").digits = 3
+        po = self._create_po([(self.product_received, 1)])
+        po.order_line.qty_received = 0.795
+        return po
+
+    def test_bill_keeps_product_unit_digits(self):
+        """The quantity to bill follows the Product Unit precision, not the default 2 digits."""
+        po = self._create_three_digits_po()
+        self.assertEqual(po.order_line.qty_to_invoice, 0.795)
+
+        bill = self._create_bill(po)
+        self.assertEqual(self._product_lines(bill).quantity, 0.795)
+        self.assertEqual(po.order_line.qty_to_invoice, 0)
+
+    def test_migration_recomputes_rounded_quantity(self):
+        """Only the quantities saved with the 2 digits rounding are recomputed."""
+        rounded = self._create_three_digits_po().order_line
+        hidden = self._create_three_digits_po().order_line
+        hidden.qty_received = 0.004
+        other = self._create_three_digits_po().order_line
+        closed_po = self._create_three_digits_po()
+        closed = closed_po.order_line
+        self._product_lines(self._create_bill(closed_po)).quantity = 0.791
+        self.assertEqual(closed.qty_to_invoice, 0.004)
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE purchase_order_line SET qty_to_invoice = 0.80 WHERE id = %s", [rounded.id])
+        self.env.cr.execute(
+            "UPDATE purchase_order_line SET qty_to_invoice = 0, invoice_status = 'no' WHERE id IN %s",
+            [(hidden | closed)._ids],
+        )
+        self.env.cr.execute("UPDATE purchase_order_line SET qty_to_invoice = 0.5 WHERE id = %s", [other.id])
+        self.env.invalidate_all()
+
+        path = file_path("purchase_ux/migrations/19.0.1.14.0/end-migration.py")
+        runpy.run_path(path)["migrate"](self.env.cr, "19.0.1.13.0")
+        self.env.invalidate_all()
+        self.assertEqual(rounded.qty_to_invoice, 0.795)
+        self.assertEqual(hidden.qty_to_invoice, 0.004)
+        self.assertEqual(hidden.invoice_status, "to invoice")
+        self.assertEqual(other.qty_to_invoice, 0.5)
+        self.assertEqual(closed.qty_to_invoice, 0)
+        self.assertEqual(closed.invoice_status, "no")
 
     def test_view_bills_of_inactive_branch(self):
         """The bills button warns about bills of a branch that is not active, instead of failing."""
