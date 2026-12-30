@@ -84,7 +84,7 @@ class PurchaseOrder(models.Model):
     def update_prices_with_supplier_cost(self):
         net_price_installed = "net_price" in self.env["product.supplierinfo"]._fields
         for rec in self.order_line.with_company(self.company_id.id).filtered("price_unit"):
-            seller = (
+            sellers = (
                 self.env["product.supplierinfo"]
                 .sudo()
                 .search(
@@ -96,11 +96,12 @@ class PurchaseOrder(models.Model):
                             rec.order_id.partner_id.property_purchase_currency_id.id or self.currency_id.id,
                         ),
                         ("product_tmpl_id", "=", rec.product_id.product_tmpl_id.id),
-                        ("company_id", "=", self.company_id.id),
-                    ],
-                    limit=1,
+                        ("company_id", "in", [self.company_id.id, False]),
+                    ]
                 )
             )
+            # A line scoped to the order company wins over a shared one
+            seller = sellers.filtered("company_id")[:1] or sellers[:1]
             if not seller:
                 seller = self.env["product.supplierinfo"].create(
                     {

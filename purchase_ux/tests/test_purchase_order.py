@@ -70,6 +70,58 @@ class TestPurchaseOrder(common.ProductCommon):
         self.assertTrue(supplier_info, "Supplier info should exit")
         self.assertEqual(supplier_info.price, 100.0, "Supplier price should be updated to 100.0")
 
+    def _create_order_with_shared_seller(self, with_company_seller=False):
+        product = self.env["product.product"].create({"name": "Shared Seller Product"})
+        shared_seller = self.env["product.supplierinfo"].create(
+            {
+                "partner_id": self.partner.id,
+                "product_tmpl_id": product.product_tmpl_id.id,
+                "price": 80.0,
+                "currency_id": self.env.company.currency_id.id,
+                "company_id": False,
+            }
+        )
+        # Adding a seller after the order would recompute the line price
+        company_seller = shared_seller.browse()
+        if with_company_seller:
+            company_seller = shared_seller.copy({"company_id": self.env.company.id})
+        order = self.env["purchase.order"].create(
+            {
+                "partner_id": self.partner.id,
+                "order_line": [(0, 0, {"product_id": product.id, "price_unit": 90.0})],
+            }
+        )
+        return product, shared_seller, company_seller, order
+
+    def _get_sellers(self, product):
+        return self.env["product.supplierinfo"].search(
+            [
+                ("partner_id", "=", self.partner.id),
+                ("product_tmpl_id", "=", product.product_tmpl_id.id),
+            ]
+        )
+
+    def test_update_supplier_price_shared_seller(self):
+        """A supplier price without company is updated, not duplicated."""
+        product, shared_seller, _company_seller, order = self._create_order_with_shared_seller()
+
+        order.update_prices_with_supplier_cost()
+        order.update_prices_with_supplier_cost()
+
+        self.assertEqual(self._get_sellers(product), shared_seller)
+        self.assertEqual(shared_seller.price, 90.0)
+        self.assertFalse(shared_seller.company_id)
+
+    def test_update_supplier_price_company_seller_first(self):
+        """A supplier price of the order company wins over a shared one."""
+        product, shared_seller, company_seller, order = self._create_order_with_shared_seller(with_company_seller=True)
+
+        order.update_prices_with_supplier_cost()
+
+        self.assertEqual(self._get_sellers(product), shared_seller | company_seller)
+        self.assertEqual(company_seller.price, 90.0)
+        self.assertEqual(shared_seller.price, 80.0)
+
     def test_internal_notes_in_invoice(self):
         """
         Test that internal notes are correctly transferred to the invoice.
