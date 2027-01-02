@@ -85,7 +85,9 @@ class TestQtyReturned(PurchaseTestCommon):
         self._receive_all(po)
         self._return_all(po, 10, to_refund=True)
 
-        line.product_id = new_product
+        # Odoo no longer allows this change on a received line, but lines changed before still exist
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE purchase_order_line SET product_id = %s WHERE id = %s", (new_product.id, line.id))
         line.invalidate_recordset()
         # el cambio de producto no está en los depends de los campos almacenados
         line._compute_qty_invoiced()
